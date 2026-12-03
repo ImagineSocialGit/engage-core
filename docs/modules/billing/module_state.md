@@ -1,12 +1,12 @@
 # Billing Module
 
-Billing is a universal, silent Engage Core module.
+Billing is an optional, universal Engage Core module with a restricted invoice operator workspace.
 
 It owns provider-neutral pricing and money-collection state that other modules may consume without learning Stripe, Square, or another payment provider.
 
 A concise definition:
 
-> Billing owns price definitions, collection requirements, payment obligations, recognized payment state, and collection-provider contracts. The consuming module owns why money is owed and the workflow in which collection is presented.
+> Billing owns price definitions, collection requirements, invoices, payment obligations, recognized payment state, and collection-provider contracts. The consuming module owns why money is owed and the workflow in which collection is presented.
 
 ## Current committed foundation
 
@@ -35,7 +35,7 @@ BillingCollectionResult
 
 Billing directly depends only on Core.
 
-Billing has no standalone navigation in this foundation. A consuming loud module presents the relevant price, deposit, payment, or balance state inside its own workflow.
+Consuming modules continue to present their own price, deposit, payment, or balance state inside their workflows. Billing now provides its own restricted invoice workspace for direct billing operations.
 
 ## Price and collection are separate concepts
 
@@ -169,7 +169,7 @@ provider-specific payment-method state
 
 ## Operator-management direction
 
-Billing is silent today and this foundation does not add standalone navigation. That does not mean future provider-backed money operations must be managed only in the payment provider's dashboard.
+The Billing invoice workspace owns direct invoice authoring. Other provider-backed money operations are still subject to their own explicitly approved contracts and workflows.
 
 For an approved workflow, the normal direction is:
 
@@ -198,7 +198,7 @@ rare provider-specific payment-routing/infrastructure settings
 
 The goal is not to reproduce a payment provider dashboard. It is to keep ordinary business work inside the owning Engage Core workflow when Core can represent the intent safely, while the configured provider remains authoritative for transaction execution and provider-owned state.
 
-The deferred-capability list below remains authoritative for what Billing does **not** implement yet. This section defines the management-surface direction for capabilities if and when those workflows are approved.
+The deferred-capability list below remains authoritative for what Billing does **not** implement yet.
 
 ## Scheduling boundary
 
@@ -254,12 +254,27 @@ Portal owns customer authentication and customer account context.
 
 Billing does not depend on Portal. A Portal-facing payment surface may later be contributed through public integration seams while Billing continues to use Core Contact identity and provider-neutral payment records.
 
+## Invoice authoring and issuance
+
+`BillingInvoice` is the document and authoring aggregate. A draft stores ordered fixed-fee lines, issuer and recipient details, payment terms and a due date. The first workflow accepts USD amounts with two decimal places; inputs are converted to integer cents and totaled on the server. Issuer defaults and terms may be supplied in client `config/billing.php`; draft edits do not affect previously issued invoices. Customer selection uses Core Contact visibility. An issued invoice's recipient details remain a snapshot even when the Contact changes or is removed.
+
+`SaveBillingInvoiceDraftAction` is the draft authoring seam; `IssueBillingInvoiceAction` locks the draft and atomically creates its own Billing price, explicit pay-later requirement and one existing `BillingPaymentRequest` linked to the invoice context. The stable `INV-` number derives from the persisted invoice ID (unique within the client database; gaps are permitted). Issuance is idempotent and never calls a payment provider. Due dates are calendar dates in the selected client timezone. An issue date cannot follow the due date. Issued authoring facts cannot be changed through the draft action or workspace.
+
+The payment request is the only balance authority. Paid and overdue presentation is derived from recognized settlement and the due date; no duplicate payment totals or scheduled overdue-state mutation exists. Pay-later has no immediate checkout amount; payment collection, manual payment UI, sending and voiding require later explicit contracts. Do not call issuance “sent”.
+
+The CRM routes and navigation require `billing.invoices.manage`. This is an explicit global invoice-access capability (including historical recipient snapshots); granting it is distinct from Contact visibility, which still limits selection and draft editing/issuance. Owner/admin wildcard roles receive it by default. Authenticated invoice reads use the protected-data read audit. No customer/Portal surface is introduced.
+
+The reusable invoice document Blade template supplies both operator preview and an authenticated print page, including browser Print / Save as PDF. It uses issuer identity, line items and payment terms without any client-specific code. The server does not yet render or store PDF bytes; automated delivery, richer branding/logo and server-side PDF rendering are deferred.
+
 ## Deferred capabilities
 
 Do not add these until an approved workflow requires them:
 
 ```text
-invoices
+server-side PDF rendering and durable invoice delivery
+invoice voiding and credit notes
+manual payment authoring and online invoice collection
+recurring invoice schedules
 subscriptions
 tax calculation
 discount engines
@@ -270,7 +285,6 @@ multi-currency conversion
 refund-detail workflow
 chargebacks/disputes
 customer Billing workspace
-standalone Billing navigation
 ```
 
 Refund and dispute provider behavior belong to later explicit contracts rather than being guessed into the first foundation.
@@ -283,6 +297,4 @@ Billing owns:
 database/migrations/modules/billing
 ```
 
-Billing is new and not enabled by default. This initial migration creates its foundation schema; there is no production Billing data to preserve.
-
-After Billing has shipped with real client data, future schema changes must use append-only migrations.
+Billing is not enabled by default, but is already selected by existing clients. The invoice migration is additive and preserves the original foundation migration and existing payment obligations. Use the module-aware installation/migration lifecycle for enabled clients.

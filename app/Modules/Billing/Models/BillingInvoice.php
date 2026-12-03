@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Modules\Billing\Models;
+
+use App\Modules\Core\Models\Contact;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class BillingInvoice extends Model
+{
+    public const STATUS_DRAFT = 'draft';
+    public const STATUS_ISSUED = 'issued';
+    public const STATUS_OVERDUE = 'overdue';
+    public const STATUS_PAID = 'paid';
+
+    protected $fillable = [
+        'contact_id', 'billing_payment_request_id', 'number', 'currency', 'total_cents',
+        'issuer', 'recipient', 'line_items', 'due_date', 'terms', 'issue_date', 'issued_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'total_cents' => 'integer',
+            'issuer' => 'array',
+            'recipient' => 'array',
+            'line_items' => 'array',
+            'due_date' => 'immutable_date',
+            'issue_date' => 'immutable_date',
+            'issued_at' => 'immutable_datetime',
+        ];
+    }
+
+    public function contact(): BelongsTo
+    {
+        return $this->belongsTo(Contact::class);
+    }
+
+    public function paymentRequest(): BelongsTo
+    {
+        return $this->belongsTo(BillingPaymentRequest::class, 'billing_payment_request_id');
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->issued_at === null;
+    }
+
+    public function status(): string
+    {
+        if ($this->isDraft()) {
+            return self::STATUS_DRAFT;
+        }
+
+        if ($this->paymentRequest->isSettled()) {
+            return self::STATUS_PAID;
+        }
+
+        return $this->due_date->toDateString() < self::today()
+            ? self::STATUS_OVERDUE
+            : self::STATUS_ISSUED;
+    }
+
+    public function outstandingCents(): ?int
+    {
+        return $this->isDraft() ? null : $this->paymentRequest->outstandingCents();
+    }
+
+    public static function today(): string
+    {
+        return now(config('client.timezone', 'UTC'))->toDateString();
+    }
+
+    public static function formatCents(int $cents): string
+    {
+        return sprintf('%d.%02d', intdiv($cents, 100), $cents % 100);
+    }
+}

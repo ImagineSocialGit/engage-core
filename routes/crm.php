@@ -14,6 +14,7 @@ Route::middleware([
     require __DIR__.'/crm/media.php';
     require __DIR__.'/crm/documents.php';
     require __DIR__.'/crm/commerce.php';
+    require __DIR__.'/crm/billing.php';
     require __DIR__.'/crm/relationships.php';
     require __DIR__.'/crm/events.php';
     require __DIR__.'/crm/webinars.php';

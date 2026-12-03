@@ -777,6 +777,13 @@ return [
 
         'billing' => [
             'name' => 'Billing',
+            'nav' => [
+                'label' => 'Billing',
+                'description' => 'Create invoices and review invoice balances.',
+                'route' => 'crm.billing.invoices.index',
+                'priority' => 55,
+                'capability' => \App\Modules\Billing\Access\BillingAccessCapabilityContributor::MANAGE_INVOICES,
+            ],
             'depends_on' => ['core'],
             'providers' => [
                 BillingModuleServiceProvider::class,

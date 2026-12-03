@@ -33,10 +33,11 @@ final class AuditProtectedDataRead
         $routeParameter = match ($resource) {
             'contact' => 'contact',
             'commerce_order' => 'commerceOrder',
+            'billing_invoice' => 'invoice',
             default => null,
         };
 
-        if (! in_array($resource, ['contact', 'commerce_order', 'commerce_privacy'], true)) {
+        if (! in_array($resource, ['contact', 'commerce_order', 'commerce_privacy', 'billing_invoice'], true)) {
             return $response;
         }
 
