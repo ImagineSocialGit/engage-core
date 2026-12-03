@@ -71,6 +71,54 @@ class ConfigContractRegistryTest extends TestCase
         }
     }
 
+    public function test_module_navigation_contract_accepts_optional_capabilities_in_both_shapes(): void
+    {
+        $schema = app(ConfigContractRegistry::class)->get('app.module_definition')->schema();
+        $restricted = ['route' => 'example.restricted', 'capability' => 'example.manage'];
+        $unrestricted = ['route' => 'example.index'];
+
+        foreach ([$restricted, $unrestricted, [$restricted, $unrestricted]] as $nav) {
+            $definition = ['name' => 'Example', 'nav' => $nav];
+
+            $this->assertSame([], $schema->validate($definition, 'module'));
+
+            $normalized = $schema->normalize($definition)['nav'];
+            $items = array_is_list($nav) ? $nav : [$nav];
+            $normalizedItems = array_is_list($nav) ? $normalized : [$normalized];
+
+            foreach ($items as $index => $item) {
+                if (array_key_exists('capability', $item)) {
+                    $this->assertSame($item['capability'], $normalizedItems[$index]['capability']);
+                } else {
+                    $this->assertArrayNotHasKey('capability', $normalizedItems[$index]);
+                }
+            }
+        }
+    }
+
+    public function test_module_navigation_contract_rejects_invalid_capabilities_and_unknown_fields(): void
+    {
+        $schema = app(ConfigContractRegistry::class)->get('app.module_definition')->schema();
+
+        foreach ([null, false, 1, [], '', '   '] as $invalid) {
+            $item = ['route' => 'example.restricted', 'capability' => $invalid];
+
+            foreach ([$item, [$item]] as $nav) {
+                $violations = $schema->validate(['name' => 'Example', 'nav' => $nav], 'module');
+
+                $this->assertContains('one_of_invalid', $this->codes($violations));
+            }
+        }
+
+        $item = ['route' => 'example.index', 'invented_field' => true];
+
+        foreach ([$item, [$item]] as $nav) {
+            $this->assertContains('one_of_invalid', $this->codes(
+                $schema->validate(['name' => 'Example', 'nav' => $nav], 'module'),
+            ));
+        }
+    }
+
     public function test_current_contact_status_and_task_definitions_match_closed_contracts(): void
     {
         $registry = app(ConfigContractRegistry::class);

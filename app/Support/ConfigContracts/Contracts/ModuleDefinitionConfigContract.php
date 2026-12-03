@@ -31,6 +31,10 @@ class ModuleDefinitionConfigContract implements ConfigContract
             'route' => ConfigField::required(ConfigSchema::string()),
             'priority' => ConfigField::defaulted(ConfigSchema::integer(), 100),
             'class' => ConfigField::optional(ConfigSchema::string()),
+            'capability' => ConfigField::optional(
+                ConfigSchema::string(),
+                description: 'Access capability required to display this navigation item.',
+            ),
         ]);
 
         $settingsItem = ConfigSchema::object([
