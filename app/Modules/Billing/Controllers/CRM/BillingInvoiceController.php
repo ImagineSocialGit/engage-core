@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Modules\Billing\Actions\IssueBillingInvoiceAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
+use App\Modules\Billing\Models\BillingInvoiceSettings;
+use App\Modules\Billing\Services\BillingInvoicePdfRenderer;
 use App\Modules\Core\Access\Services\ContactVisibility;
 use App\Modules\Core\Models\Contact;
 use Illuminate\Contracts\View\View;
@@ -33,12 +35,14 @@ final class BillingInvoiceController extends Controller
                 $query->where('name', 'like', '%'.$search.'%')
                     ->orWhere('first_name', 'like', '%'.$search.'%')
                     ->orWhere('last_name', 'like', '%'.$search.'%')
-                    ->orWhere('email', 'like', '%'.$search.'%');
+                    ->orWhere('email', 'like', '%'.$search.'%')
+                    ->orWhere('phone', 'like', '%'.$search.'%');
             })->orderBy('name')->limit(50)->get()
             : collect();
 
         return view('crm.billing.invoices.edit', [
             'invoice' => null, 'contact' => $contact, 'contacts' => $contacts, 'search' => $search,
+            'settings' => BillingInvoiceSettings::current(),
         ]);
     }
 
@@ -61,7 +65,7 @@ final class BillingInvoiceController extends Controller
         abort_unless($invoice->isDraft(), 409);
         $contact = $visibility->apply(Contact::query(), $request->user())->findOrFail($invoice->contact_id);
 
-        return view('crm.billing.invoices.edit', ['invoice' => $invoice, 'contact' => $contact]);
+        return view('crm.billing.invoices.edit', ['invoice' => $invoice, 'contact' => $contact, 'settings' => BillingInvoiceSettings::current()]);
     }
 
     public function update(Request $request, BillingInvoice $invoice, ContactVisibility $visibility, SaveBillingInvoiceDraftAction $save): RedirectResponse
@@ -81,6 +85,18 @@ final class BillingInvoiceController extends Controller
         $issue->handle($invoice);
 
         return redirect()->route('crm.billing.invoices.show', $invoice);
+    }
+
+    public function pdf(BillingInvoice $invoice, BillingInvoicePdfRenderer $renderer): Response
+    {
+        abort_if($invoice->isDraft(), 409);
+
+        return response($renderer->render($invoice), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$invoice->number.'.pdf"',
+            'Cache-Control' => 'private, no-store',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
     }
 
     public function print(BillingInvoice $invoice): Response

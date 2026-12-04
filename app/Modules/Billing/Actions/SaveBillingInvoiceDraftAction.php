@@ -3,6 +3,7 @@
 namespace App\Modules\Billing\Actions;
 
 use App\Modules\Billing\Models\BillingInvoice;
+use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Core\Models\Contact;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -47,8 +48,7 @@ final class SaveBillingInvoiceDraftAction
         $lines = [];
         $total = 0;
         foreach (array_values($validated['line_items']) as $line) {
-            [$whole, $fraction] = array_pad(explode('.', $line['amount'], 2), 2, '');
-            $amount = ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
+            $amount = BillingInvoice::parseCents($line['amount']);
             if ($amount < 1 || trim($line['description']) === '') {
                 throw ValidationException::withMessages([
                     'line_items' => 'Each line requires a description and positive amount.',
@@ -70,6 +70,10 @@ final class SaveBillingInvoiceDraftAction
 
             if ($draft->exists && (int) $draft->contact_id !== (int) $customer->getKey()) {
                 throw ValidationException::withMessages(['contact_id' => 'The draft customer cannot be changed.']);
+            }
+
+            if (! $draft->exists) {
+                $draft->branding = BillingInvoiceSettings::current()->branding;
             }
 
             $draft->fill([

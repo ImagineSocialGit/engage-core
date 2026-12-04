@@ -8,6 +8,7 @@ use App\Modules\Billing\Actions\IssueBillingInvoiceAction;
 use App\Modules\Billing\Actions\RecordBillingPaymentAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
+use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Billing\Models\BillingPayment;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Models\BillingPrice;
@@ -18,6 +19,7 @@ use App\Modules\Core\Access\Support\AccessCapabilityRegistry;
 use App\Modules\Core\Models\Contact;
 use App\Support\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -143,6 +145,85 @@ final class BillingInvoiceTest extends TestCase
         $this->post(route('crm.billing.invoices.issue', $invoice))->assertSessionHasErrors('due_date');
         $this->assertTrue($invoice->fresh()->isDraft());
         $this->assertSame(0, BillingPaymentRequest::query()->count());
+    }
+
+    public function test_settings_persist_defaults_and_saved_services_without_rewriting_invoice_snapshots(): void
+    {
+        $owner = $this->user('owner');
+        $customer = Contact::factory()->create();
+        $this->actingAs($owner);
+        $this->get(route('crm.billing.invoices.settings.edit'))->assertOk();
+        $data = [
+            'issuer' => ['name' => 'Example business', 'email' => 'accounts@example.test'],
+            'terms' => 'Net 15', 'due_days' => 15, 'color' => '#334455',
+            'services' => [['description' => 'Hosting', 'amount' => '200.05']],
+            'logo' => UploadedFile::fake()->image('logo.png', 120, 60),
+        ];
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertRedirect();
+        $settings = BillingInvoiceSettings::current();
+        $this->assertSame('Example business', $settings->issuer['name']);
+        $this->assertSame(15, $settings->due_days);
+        $this->assertSame(20005, $settings->services[0]['amount_cents']);
+        $this->assertStringStartsWith('data:image/png;base64,', $settings->branding['logo']);
+        $this->get(route('crm.billing.invoices.create', ['contact_id' => $customer->id]))->assertOk()
+            ->assertViewHas('settings', fn ($value) => $value->is($settings));
+
+        $draft = app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload());
+        $this->assertSame($settings->branding, $draft->branding);
+        unset($data['logo']);
+        $data['color'] = '#ff0000';
+        $data['remove_logo'] = '1';
+        $data['services'][0]['amount'] = '300';
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertRedirect();
+        $this->assertNull(BillingInvoiceSettings::current()->branding['logo']);
+        $edited = app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload(), $draft);
+        $issued = app(IssueBillingInvoiceAction::class)->handle($edited);
+        $this->assertSame($settings->branding, $issued->branding);
+        $this->assertSame(125025, $issued->total_cents);
+        $pdf = $this->get(route('crm.billing.invoices.pdf', $issued))->assertOk();
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->assertSame('#ff0000', app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload())->brandColor());
+
+        $this->actingAs($this->user('member'))->get(route('crm.billing.invoices.settings.edit'))->assertForbidden();
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertForbidden();
+    }
+
+    public function test_invalid_settings_are_rejected_and_legacy_invoices_render_neutrally(): void
+    {
+        $this->actingAs($this->user('owner'));
+        $data = [
+            'issuer' => ['name' => 'Example business'],
+            'due_days' => 30,
+            'color' => 'url(https://example.test)',
+            'services' => [['description' => 'Hosting', 'amount' => '200.00']],
+        ];
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertSessionHasErrors('color');
+        $data['color'] = '#112233';
+        $data['services'][0]['amount'] = '0';
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertSessionHasErrors('services');
+        $this->assertFalse(BillingInvoiceSettings::current()->exists);
+
+        $draft = app(SaveBillingInvoiceDraftAction::class)->handle(Contact::factory()->create(), $this->payload());
+        // Reproduce the nullable snapshot of a pre-1B row.
+        $draft->forceFill(['branding' => null])->save();
+        $issued = app(IssueBillingInvoiceAction::class)->handle($draft);
+        $this->assertSame(BillingInvoiceSettings::DEFAULT_COLOR, $issued->brandColor());
+        $this->assertNull($issued->brandLogo());
+        $this->assertNull($issued->fresh()->branding);
+    }
+
+    public function test_pdf_download_uses_real_renderer_and_is_restricted_to_issued_invoices(): void
+    {
+        $customer = Contact::factory()->create();
+        $draft = app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload());
+        $this->actingAs($this->user('owner'))->get(route('crm.billing.invoices.pdf', $draft))->assertStatus(409);
+        $issued = app(IssueBillingInvoiceAction::class)->handle($draft);
+        $response = $this->get(route('crm.billing.invoices.pdf', $issued))->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="'.$issued->number.'.pdf"');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->actingAs($this->user('member'))->get(route('crm.billing.invoices.pdf', $issued))->assertForbidden();
     }
 
     private function user(string $role): User

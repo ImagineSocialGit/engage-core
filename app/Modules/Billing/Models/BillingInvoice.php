@@ -15,7 +15,7 @@ class BillingInvoice extends Model
 
     protected $fillable = [
         'contact_id', 'billing_payment_request_id', 'number', 'currency', 'total_cents',
-        'issuer', 'recipient', 'line_items', 'due_date', 'terms', 'issue_date', 'issued_at',
+        'issuer', 'recipient', 'line_items', 'due_date', 'terms', 'issue_date', 'issued_at', 'branding',
     ];
 
     protected function casts(): array
@@ -25,6 +25,7 @@ class BillingInvoice extends Model
             'issuer' => 'array',
             'recipient' => 'array',
             'line_items' => 'array',
+            'branding' => 'array',
             'due_date' => 'immutable_date',
             'issue_date' => 'immutable_date',
             'issued_at' => 'immutable_datetime',
@@ -69,6 +70,31 @@ class BillingInvoice extends Model
     public static function today(): string
     {
         return now(config('client.timezone', 'UTC'))->toDateString();
+    }
+
+    public function brandColor(): string
+    {
+        $color = $this->branding['color'] ?? null;
+
+        return is_string($color) && preg_match('/^#[0-9a-fA-F]{6}$/D', $color)
+            ? $color : BillingInvoiceSettings::DEFAULT_COLOR;
+    }
+
+    public function brandLogo(): ?string
+    {
+        $logo = $this->branding['logo'] ?? null;
+
+        return is_string($logo) && strlen($logo) <= 700000
+            && preg_match('~^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$~D', $logo)
+            ? $logo : null;
+    }
+
+    // Caller validates the decimal-string format before conversion.
+    public static function parseCents(string $amount): int
+    {
+        [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
+
+        return ((int) $whole * 100) + (int) str_pad($fraction, 2, '0');
     }
 
     public static function formatCents(int $cents): string

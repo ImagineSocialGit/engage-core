@@ -12,7 +12,8 @@
                         <button class="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white">Issue invoice</button>
                     </form>
                 @else
-                    <a href="{{ route('crm.billing.invoices.print', $invoice) }}" class="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white">Print / save PDF</a>
+                    <a href="{{ route('crm.billing.invoices.print', $invoice) }}" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold">Print</a>
+                    <a href="{{ route('crm.billing.invoices.pdf', $invoice) }}" class="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white">Download PDF</a>
                 @endif
             </div>
         </div>

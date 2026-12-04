@@ -256,7 +256,7 @@ Billing does not depend on Portal. A Portal-facing payment surface may later be 
 
 ## Invoice authoring and issuance
 
-`BillingInvoice` is the document and authoring aggregate. A draft stores ordered fixed-fee lines, issuer and recipient details, payment terms and a due date. The first workflow accepts USD amounts with two decimal places; inputs are converted to integer cents and totaled on the server. Issuer defaults and terms may be supplied in client `config/billing.php`; draft edits do not affect previously issued invoices. Customer selection uses Core Contact visibility. An issued invoice's recipient details remain a snapshot even when the Contact changes or is removed.
+`BillingInvoice` is the document and authoring aggregate. A draft stores ordered fixed-fee lines, issuer and recipient details, payment terms and a due date. The first workflow accepts USD amounts with two decimal places; inputs are converted to integer cents and totaled on the server. Client `config/billing.php` provides initial issuer and terms defaults. The Billing settings workspace persists one client-local issuer profile, payment period, payment terms, branding and saved fixed-fee service presets. Settings override initial config for new drafts only; draft edits do not affect previously issued invoices. Customer selection uses Core Contact visibility. An issued invoice's recipient details remain a snapshot even when the Contact changes or is removed.
 
 `SaveBillingInvoiceDraftAction` is the draft authoring seam; `IssueBillingInvoiceAction` locks the draft and atomically creates its own Billing price, explicit pay-later requirement and one existing `BillingPaymentRequest` linked to the invoice context. The stable `INV-` number derives from the persisted invoice ID (unique within the client database; gaps are permitted). Issuance is idempotent and never calls a payment provider. Due dates are calendar dates in the selected client timezone. An issue date cannot follow the due date. Issued authoring facts cannot be changed through the draft action or workspace.
 
@@ -264,14 +264,14 @@ The payment request is the only balance authority. Paid and overdue presentation
 
 The CRM routes and navigation require `billing.invoices.manage`. This is an explicit global invoice-access capability (including historical recipient snapshots); granting it is distinct from Contact visibility, which still limits selection and draft editing/issuance. Owner/admin wildcard roles receive it by default. Authenticated invoice reads use the protected-data read audit. No customer/Portal surface is introduced.
 
-The reusable invoice document Blade template supplies both operator preview and an authenticated print page, including browser Print / Save as PDF. It uses issuer identity, line items and payment terms without any client-specific code. The server does not yet render or store PDF bytes; automated delivery, richer branding/logo and server-side PDF rendering are deferred.
+The reusable invoice document Blade template supplies operator preview, browser printing, and a server-rendered PDF download for issued invoices. The client-local settings record stores a bounded raster logo (normalized PNG) and hex accent; branding is copied at draft creation, not dynamically resolved from later settings. Existing invoices with null branding render neutrally. Saved services are authoring presets copied into editable fixed-fee lines; they are not Commerce products or Billing receivables. Changes do not rewrite existing line items. The PDF endpoint uses the same invoice capability and protected-record read audit as the print endpoint. Dompdf renders a CSS-compatible Blade document with no remote resources or executable PHP/JavaScript; temporary files and font cache are private to the render and removed on completion. PDFs are generated on demand, not durably retained; immutable historical PDF bytes and automated delivery are deferred. Billing requires the root Composer dependency `dompdf/dompdf` and GD for raster normalization; DOM and mbstring are renderer requirements. Deploy the reviewed Composer lock with normal infrastructure release preparation; do not run Composer updates on production hosts.
 
 ## Deferred capabilities
 
 Do not add these until an approved workflow requires them:
 
 ```text
-server-side PDF rendering and durable invoice delivery
+durable invoice delivery and archival PDF bytes
 invoice voiding and credit notes
 manual payment authoring and online invoice collection
 recurring invoice schedules
@@ -297,4 +297,4 @@ Billing owns:
 database/migrations/modules/billing
 ```
 
-Billing is not enabled by default, but is already selected by existing clients. The invoice migration is additive and preserves the original foundation migration and existing payment obligations. Use the module-aware installation/migration lifecycle for enabled clients.
+Billing is not enabled by default, but is already selected by existing clients. The invoice and invoice-settings migrations are additive and preserve the original foundation migration and existing payment obligations. Use the module-aware installation/migration lifecycle for enabled clients.
