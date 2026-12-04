@@ -3,6 +3,7 @@
 namespace App\Modules\Billing\Models;
 
 use App\Modules\Core\Models\Contact;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -10,6 +11,7 @@ class BillingInvoice extends Model
 {
     public const STATUS_DRAFT = 'draft';
     public const STATUS_ISSUED = 'issued';
+    public const STATUS_PARTIALLY_PAID = 'partially_paid';
     public const STATUS_OVERDUE = 'overdue';
     public const STATUS_PAID = 'paid';
 
@@ -57,9 +59,57 @@ class BillingInvoice extends Model
             return self::STATUS_PAID;
         }
 
-        return $this->due_date->toDateString() < self::today()
-            ? self::STATUS_OVERDUE
-            : self::STATUS_ISSUED;
+        if ($this->due_date->toDateString() < self::today()) {
+            return self::STATUS_OVERDUE;
+        }
+
+        return $this->paymentRequest->paid_cents > 0
+            ? self::STATUS_PARTIALLY_PAID : self::STATUS_ISSUED;
+    }
+
+    public static function filters(): array
+    {
+        return [
+            'all' => 'All invoices',
+            'outstanding' => 'Outstanding',
+            'partially_paid' => 'Partially paid',
+            'overdue' => 'Overdue',
+            'paid' => 'Paid',
+            'draft' => 'Drafts',
+        ];
+    }
+
+    /** Partial payment and overdue are overlapping filters, not stored states. */
+    public function scopePaymentFilter(Builder $query, string $filter): Builder
+    {
+        if ($filter === 'all') {
+            return $query;
+        }
+        if ($filter === 'draft') {
+            return $query->whereNull('issued_at');
+        }
+        $query->whereNotNull('issued_at');
+        if ($filter === 'paid') {
+            return $query->whereHas('paymentRequest', fn (Builder $request) => $request
+                ->where('status', BillingPaymentRequest::STATUS_SETTLED)
+                ->whereColumn('paid_cents', '>=', 'total_cents'));
+        }
+        $query->whereHas('paymentRequest', function (Builder $request) use ($filter): void {
+            $request->whereColumn('paid_cents', '<', 'total_cents');
+            if ($filter === 'partially_paid') {
+                $request->where('paid_cents', '>', 0);
+            }
+        });
+        if ($filter === 'overdue') {
+            $query->where('due_date', '<', self::today());
+        }
+
+        return $query;
+    }
+
+    public function statusLabel(): string
+    {
+        return ucfirst(str_replace('_', ' ', $this->status()));
     }
 
     public function outstandingCents(): ?int

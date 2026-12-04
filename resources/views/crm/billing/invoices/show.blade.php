@@ -4,7 +4,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <a href="{{ route('crm.billing.invoices.index') }}" class="text-sm font-semibold underline">All invoices</a>
             <div class="flex flex-wrap items-center gap-3">
-                <span class="rounded-lg bg-slate-100 px-3 py-2 font-semibold">{{ ucfirst($invoice->status()) }}</span>
+                <span class="rounded-lg bg-slate-100 px-3 py-2 font-semibold">{{ $invoice->statusLabel() }}</span>
                 @if($invoice->isDraft())
                     <a href="{{ route('crm.billing.invoices.edit', $invoice) }}" class="rounded-lg border px-3 py-2">Edit draft</a>
                     <form method="POST" action="{{ route('crm.billing.invoices.issue', $invoice) }}" onsubmit="return confirm('Issue this invoice? The invoice details will become permanent.')">
@@ -17,6 +17,9 @@
                 @endif
             </div>
         </div>
+        @if(session('payment_notice'))
+            <div role="status" class="rounded-xl border border-green-300 bg-green-50 p-4 text-green-900">{{ session('payment_notice') }}</div>
+        @endif
         @if($errors->any())
             <div role="alert" class="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>
         @endif
@@ -24,10 +27,7 @@
             @include('crm.billing.invoices.document', ['invoice' => $invoice])
         </x-ui.card>
         @unless($invoice->isDraft())
-            <x-ui.card>
-                <p>Paid: USD {{ $invoice::formatCents($invoice->paymentRequest->paid_cents) }}</p>
-                <p class="font-semibold">Outstanding: USD {{ $invoice::formatCents($invoice->outstandingCents()) }}</p>
-            </x-ui.card>
+            @include('crm.billing.invoices.payments', ['invoice' => $invoice])
         @endunless
     </div>
 </x-layouts.crm>

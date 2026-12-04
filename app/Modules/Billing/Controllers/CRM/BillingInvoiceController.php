@@ -17,10 +17,14 @@ use Illuminate\Http\Response;
 
 final class BillingInvoiceController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filter = $request->query('status', 'all');
+        abort_unless(is_string($filter) && array_key_exists($filter, BillingInvoice::filters()), 422);
+
         return view('crm.billing.invoices.index', [
-            'invoices' => BillingInvoice::query()->with('paymentRequest')->latest('id')->paginate(30),
+            'invoices' => BillingInvoice::query()->with('paymentRequest')->paymentFilter($filter)->latest('id')->paginate(30)->withQueryString(),
+            'filter' => $filter,
         ]);
     }
 
@@ -57,7 +61,7 @@ final class BillingInvoiceController extends Controller
 
     public function show(BillingInvoice $invoice): View
     {
-        return view('crm.billing.invoices.show', ['invoice' => $invoice->load('paymentRequest')]);
+        return view('crm.billing.invoices.show', ['invoice' => $invoice->load(['paymentRequest.payments' => fn ($query) => $query->latest('id')])]);
     }
 
     public function edit(Request $request, BillingInvoice $invoice, ContactVisibility $visibility): View

@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuditProtectedDataRead;
 use App\Modules\Billing\Access\BillingAccessCapabilityContributor;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceController;
+use App\Modules\Billing\Controllers\CRM\BillingInvoicePaymentController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceSettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,8 @@ Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContri
         Route::get('/{invoice}/edit', [BillingInvoiceController::class, 'edit'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('edit');
         Route::patch('/{invoice}', [BillingInvoiceController::class, 'update'])->name('update');
         Route::post('/{invoice}/issue', [BillingInvoiceController::class, 'issue'])->name('issue');
+        Route::post('/{invoice}/payments', [BillingInvoicePaymentController::class, 'store'])->name('payments.store');
+        Route::post('/{invoice}/payments/{payment}/reverse', [BillingInvoicePaymentController::class, 'reverse'])->name('payments.reverse');
         Route::get('/{invoice}/pdf', [BillingInvoiceController::class, 'pdf'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('pdf');
         Route::get('/{invoice}/print', [BillingInvoiceController::class, 'print'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('print');
     });

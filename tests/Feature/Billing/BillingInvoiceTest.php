@@ -6,6 +6,7 @@ use App\Http\Middleware\ForceStagingAccess;
 use App\Models\User;
 use App\Modules\Billing\Actions\IssueBillingInvoiceAction;
 use App\Modules\Billing\Actions\RecordBillingPaymentAction;
+use App\Modules\Billing\Actions\ReconcileInvoicePaymentAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
@@ -20,6 +21,7 @@ use App\Modules\Core\Models\Contact;
 use App\Support\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -224,6 +226,130 @@ final class BillingInvoiceTest extends TestCase
         $this->assertStringStartsWith('%PDF-', $response->getContent());
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->actingAs($this->user('member'))->get(route('crm.billing.invoices.pdf', $issued))->assertForbidden();
+    }
+
+    public function test_manual_payments_are_idempotent_and_reversals_preserve_evidence_and_reopen_the_balance(): void
+    {
+        $owner = $this->user('owner');
+        $invoice = app(IssueBillingInvoiceAction::class)->handle(
+            app(SaveBillingInvoiceDraftAction::class)->handle(Contact::factory()->create(), $this->payload()),
+        );
+        $store = route('crm.billing.invoices.payments.store', $invoice);
+        $show = route('crm.billing.invoices.show', $invoice);
+        $first = [
+            'payment_token' => (string) Str::uuid(), 'amount' => '250.25', 'method' => 'check',
+            'received_date' => BillingInvoice::today(), 'reference' => 'CHECK-101', 'notes' => 'Received by mail',
+        ];
+        $this->actingAs($owner)->post($store, $first)->assertRedirect($show);
+        $this->post($store, $first)->assertRedirect($show);
+        $payment = $invoice->paymentRequest->payments()->sole();
+        $this->assertSame(ReconcileInvoicePaymentAction::PROVIDER_KEY, $payment->provider_key);
+        $this->assertSame(BillingPayment::STATUS_SUCCEEDED, $payment->status);
+        $this->assertSame(25025, $payment->amount_cents);
+        $this->assertSame($owner->id, $payment->meta['recorded_by_user_id']);
+        $this->assertSame('CHECK-101', $payment->meta['reference']);
+        $this->assertSame(100000, $invoice->fresh()->outstandingCents());
+        $this->assertSame(BillingInvoice::STATUS_PARTIALLY_PAID, $invoice->fresh()->status());
+
+        $this->from($show)->post($store, array_replace($first, ['amount' => '251.25']))->assertSessionHasErrors('payment_token');
+        $this->post($store, array_replace($first, ['payment_token' => (string) Str::uuid(), 'amount' => '1000.01']))->assertSessionHasErrors('amount');
+        $this->assertSame(1, $invoice->paymentRequest->payments()->count());
+        $this->assertSame(100000, $invoice->fresh()->outstandingCents());
+
+        $second = array_replace($first, ['payment_token' => (string) Str::uuid(), 'amount' => '1000.00', 'method' => 'ach']);
+        $this->post($store, $second)->assertRedirect($show);
+        $this->assertSame(BillingInvoice::STATUS_PAID, $invoice->fresh()->status());
+        $this->assertSame(0, $invoice->fresh()->outstandingCents());
+        $this->assertNotNull($invoice->paymentRequest->fresh()->settled_at);
+        $this->get($show)->assertOk();
+
+        $reverse = route('crm.billing.invoices.payments.reverse', [$invoice, $payment]);
+        $this->post($reverse, ['reason' => ''])->assertSessionHasErrors('reason');
+        $this->post($reverse, ['reason' => 'Recorded against the wrong receipt'])->assertRedirect($show);
+        $reversed = $payment->fresh();
+        $this->assertSame(BillingPayment::STATUS_CANCELED, $reversed->status);
+        $this->assertSame($payment->amount_cents, $reversed->amount_cents);
+        $this->assertSame($payment->external_id, $reversed->external_id);
+        $this->assertSame($payment->meta['recorded_at'], $reversed->meta['recorded_at']);
+        $this->assertSame($payment->meta['received_date'], $reversed->meta['received_date']);
+        $this->assertSame($payment->meta['notes'], $reversed->meta['notes']);
+        $this->assertSame($payment->meta['reference'], $reversed->meta['reference']);
+        $this->assertSame($owner->id, $reversed->meta['reversal']['user_id']);
+        $this->assertSame('Recorded against the wrong receipt', $reversed->meta['reversal']['reason']);
+        $this->assertSame(25025, $invoice->fresh()->outstandingCents());
+        $this->assertNull($invoice->paymentRequest->fresh()->settled_at);
+        $this->post($reverse, ['reason' => 'Recorded against the wrong receipt'])->assertRedirect($show);
+        $this->post($reverse, ['reason' => 'Different reason'])->assertSessionHasErrors('payment');
+        $this->post($store, $first)->assertRedirect($show);
+        $this->assertSame($reversed->meta, $payment->fresh()->meta);
+        $this->assertSame(BillingPayment::STATUS_CANCELED, $payment->fresh()->status);
+        $this->assertSame(2, $invoice->paymentRequest->payments()->count());
+        $this->assertSame(25025, $invoice->fresh()->outstandingCents());
+        $this->assertSame(BillingInvoice::STATUS_PARTIALLY_PAID, $invoice->fresh()->status());
+    }
+
+    public function test_manual_reconciliation_rejects_drafts_invalid_input_other_invoices_and_provider_payments(): void
+    {
+        $save = app(SaveBillingInvoiceDraftAction::class);
+        $issue = app(IssueBillingInvoiceAction::class);
+        $customer = Contact::factory()->create();
+        $draft = $save->handle($customer, $this->payload());
+        $invoice = $issue->handle($save->handle($customer, $this->payload()));
+        $other = $issue->handle($save->handle($customer, $this->payload()));
+        $provider = app(RecordBillingPaymentAction::class)->handle(
+            $invoice->paymentRequest, 'fixture', 'remote-001', BillingPayment::STATUS_SUCCEEDED, 100, 'USD',
+        );
+        $data = [
+            'payment_token' => (string) Str::uuid(), 'amount' => '10.00', 'method' => 'cash',
+            'received_date' => BillingInvoice::today(),
+        ];
+        $store = route('crm.billing.invoices.payments.store', $invoice);
+        $this->actingAs($this->user('owner'));
+        $this->post(route('crm.billing.invoices.payments.store', $draft), $data)->assertSessionHasErrors('invoice');
+        $this->post($store, array_replace($data, ['amount' => '0']))->assertSessionHasErrors('amount');
+        $this->post($store, array_replace($data, ['amount' => '1.001']))->assertSessionHasErrors('amount');
+        $this->post($store, array_replace($data, ['method' => 'unknown']))->assertSessionHasErrors('method');
+        $this->post($store, array_replace($data, ['received_date' => now('America/Chicago')->addDay()->toDateString()]))->assertSessionHasErrors('received_date');
+        $this->post(route('crm.billing.invoices.payments.reverse', [$invoice, $provider]), ['reason' => 'Wrong'])->assertSessionHasErrors('payment');
+        $this->post(route('crm.billing.invoices.payments.reverse', [$other, $provider]), ['reason' => 'Wrong'])->assertNotFound();
+        $this->assertSame(BillingPayment::STATUS_SUCCEEDED, $provider->fresh()->status);
+        $this->assertSame(125025 - 100, $invoice->fresh()->outstandingCents());
+        $this->assertSame(1, BillingPayment::query()->count());
+
+        $this->post($store, $data)->assertRedirect();
+        $manual = $invoice->paymentRequest->payments()->where('provider_key', ReconcileInvoicePaymentAction::PROVIDER_KEY)->sole();
+        $this->post(route('crm.billing.invoices.payments.reverse', [$other, $manual]), ['reason' => 'Wrong'])->assertNotFound();
+        $this->actingAs($this->user('member'))->post($store, $data)->assertForbidden();
+        $this->post(route('crm.billing.invoices.payments.reverse', [$invoice, $manual]), ['reason' => 'Wrong'])->assertForbidden();
+        $this->assertSame(BillingPayment::STATUS_SUCCEEDED, $manual->fresh()->status);
+        $this->assertSame(125025 - 1100, $invoice->fresh()->outstandingCents());
+    }
+
+    public function test_invoice_filters_use_the_authoritative_balance_and_client_calendar(): void
+    {
+        $this->travelTo(now('America/Chicago')->setDate(2026, 12, 3)->setTime(12, 0));
+        $save = app(SaveBillingInvoiceDraftAction::class);
+        $issue = app(IssueBillingInvoiceAction::class);
+        $customer = Contact::factory()->create();
+        $draft = $save->handle($customer, $this->payload());
+        $unpaid = $issue->handle($save->handle($customer, $this->payload()));
+        $partial = $issue->handle($save->handle($customer, array_replace($this->payload(), ['due_date' => BillingInvoice::today()])));
+        $paid = $issue->handle($save->handle($customer, $this->payload()));
+        $record = app(RecordBillingPaymentAction::class);
+        $record->handle($partial->paymentRequest, 'fixture', 'partial-filter', BillingPayment::STATUS_SUCCEEDED, 25, 'USD');
+        $record->handle($paid->paymentRequest, 'fixture', 'paid-filter', BillingPayment::STATUS_SUCCEEDED, $paid->total_cents, 'USD');
+        $this->travelTo(now('America/Chicago')->addDay());
+        $this->assertSame(BillingInvoice::STATUS_OVERDUE, $partial->fresh()->status());
+        $this->actingAs($this->user('owner'));
+        foreach ([
+            'all' => [$paid, $partial, $unpaid, $draft], 'outstanding' => [$partial, $unpaid],
+            'partially_paid' => [$partial], 'overdue' => [$partial], 'paid' => [$paid], 'draft' => [$draft],
+        ] as $filter => $expected) {
+            $ids = array_map(fn (BillingInvoice $invoice) => $invoice->id, $expected);
+            $this->get(route('crm.billing.invoices.index', ['status' => $filter]))->assertOk()
+                ->assertViewHas('invoices', fn ($paginator) => $paginator->getCollection()->pluck('id')->all() === $ids);
+        }
+        $this->get(route('crm.billing.invoices.index', ['status' => 'unknown']))->assertStatus(422);
     }
 
     private function user(string $role): User
