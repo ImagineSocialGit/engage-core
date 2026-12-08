@@ -22,7 +22,6 @@
                     <label class="block">Business name<x-ui.form.input name="issuer[name]" class="mt-1 border-slate-300" :value="$oldText('issuer.name', $settings->issuer['name'] ?? '')" required maxlength="200" /></label>
                     <label class="block">Billing email<x-ui.form.input name="issuer[email]" type="email" class="mt-1 border-slate-300" :value="$oldText('issuer.email', $settings->issuer['email'] ?? '')" maxlength="254" /></label>
                     <label class="block sm:col-span-2">Billing address<x-ui.form.textarea name="issuer[address]" class="mt-1" rows="3" maxlength="2000">{{ $oldText('issuer.address', $settings->issuer['address'] ?? '') }}</x-ui.form.textarea></label>
-                    <label class="block">Default payment period (days)<x-ui.form.input name="due_days" type="number" class="mt-1 border-slate-300" :value="$oldText('due_days', $settings->due_days)" min="0" max="365" required /></label>
                     <label class="block sm:col-span-2">Default payment terms<x-ui.form.textarea name="terms" class="mt-1" rows="3" maxlength="4000">{{ $oldText('terms', $settings->terms) }}</x-ui.form.textarea></label>
                 </div>
             </x-ui.card>
@@ -54,5 +53,6 @@
             </x-ui.card>
             <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white">Save settings</button>
         </form>
+        @include('crm.billing.invoices.payment-methods')
     </div>
 </x-layouts.crm>

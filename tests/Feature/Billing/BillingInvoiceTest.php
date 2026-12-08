@@ -10,6 +10,7 @@ use App\Modules\Billing\Actions\ReconcileInvoicePaymentAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
+use App\Modules\Billing\Models\BillingManualPaymentMethod;
 use App\Modules\Billing\Models\BillingPayment;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Models\BillingPrice;
@@ -88,20 +89,20 @@ final class BillingInvoiceTest extends TestCase
         $this->assertSame(135035, $issued->fresh()->total_cents);
     }
 
-    public function test_payment_reconciliation_and_local_due_date_determine_invoice_status(): void
+    public function test_payment_reconciliation_not_invoice_age_determines_status(): void
     {
         $this->travelTo(now('America/Chicago')->setDate(2026, 12, 3)->setTime(12, 0));
         $customer = Contact::factory()->create();
         $invoice = app(IssueBillingInvoiceAction::class)->handle(
             app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload()),
         );
-        $this->assertSame(BillingInvoice::STATUS_ISSUED, $invoice->status());
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $invoice->status());
         $record = app(RecordBillingPaymentAction::class);
         $record->handle($invoice->paymentRequest, 'fixture', 'deposit', BillingPayment::STATUS_SUCCEEDED, 25025, 'USD');
         $this->assertSame(100000, $invoice->fresh()->outstandingCents());
 
         $this->travelTo(now('America/Chicago')->addDays(31));
-        $this->assertSame(BillingInvoice::STATUS_OVERDUE, $invoice->fresh()->status());
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $invoice->fresh()->status());
         $record->handle($invoice->paymentRequest, 'fixture', 'balance', BillingPayment::STATUS_SUCCEEDED, 100000, 'USD');
         $this->assertSame(BillingInvoice::STATUS_PAID, $invoice->fresh()->status());
         $this->assertSame(0, $invoice->fresh()->outstandingCents());
@@ -131,7 +132,7 @@ final class BillingInvoiceTest extends TestCase
         $this->post(route('crm.billing.invoices.issue', $invoice))->assertForbidden();
     }
 
-    public function test_invalid_amounts_and_past_due_issue_leave_no_payment_obligation(): void
+    public function test_invalid_amounts_are_rejected_and_legacy_draft_can_be_issued_without_due_date(): void
     {
         $owner = $this->user('owner');
         $customer = Contact::factory()->create();
@@ -141,12 +142,14 @@ final class BillingInvoiceTest extends TestCase
             ->assertSessionHasErrors('line_items.0.amount');
         $this->assertSame(0, BillingInvoice::query()->count());
 
-        $input = $this->payload();
-        $input['due_date'] = now('America/Chicago')->subDay()->toDateString();
-        $invoice = app(SaveBillingInvoiceDraftAction::class)->handle($customer, $input);
-        $this->post(route('crm.billing.invoices.issue', $invoice))->assertSessionHasErrors('due_date');
-        $this->assertTrue($invoice->fresh()->isDraft());
-        $this->assertSame(0, BillingPaymentRequest::query()->count());
+        $invoice = app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload());
+        $this->assertNull($invoice->due_date);
+        // Simulate a draft saved before the new lifecycle was introduced.
+        $invoice->forceFill(['due_date' => now('America/Chicago')->subDay()->toDateString()])->save();
+        $this->post(route('crm.billing.invoices.issue', $invoice))->assertRedirect(route('crm.billing.invoices.show', $invoice));
+        $this->assertFalse($invoice->fresh()->isDraft());
+        $this->assertNull($invoice->fresh()->due_date);
+        $this->assertSame(1, BillingPaymentRequest::query()->count());
     }
 
     public function test_settings_persist_defaults_and_saved_services_without_rewriting_invoice_snapshots(): void
@@ -157,14 +160,14 @@ final class BillingInvoiceTest extends TestCase
         $this->get(route('crm.billing.invoices.settings.edit'))->assertOk();
         $data = [
             'issuer' => ['name' => 'Example business', 'email' => 'accounts@example.test'],
-            'terms' => 'Net 15', 'due_days' => 15, 'color' => '#334455',
+            'terms' => 'Payment by bank transfer', 'color' => '#334455',
             'services' => [['description' => 'Hosting', 'amount' => '200.05']],
             'logo' => UploadedFile::fake()->image('logo.png', 120, 60),
         ];
         $this->put(route('crm.billing.invoices.settings.update'), $data)->assertRedirect();
         $settings = BillingInvoiceSettings::current();
         $this->assertSame('Example business', $settings->issuer['name']);
-        $this->assertSame(15, $settings->due_days);
+        $this->assertNull($settings->due_days);
         $this->assertSame(20005, $settings->services[0]['amount_cents']);
         $this->assertStringStartsWith('data:image/png;base64,', $settings->branding['logo']);
         $this->get(route('crm.billing.invoices.create', ['contact_id' => $customer->id]))->assertOk()
@@ -195,7 +198,6 @@ final class BillingInvoiceTest extends TestCase
         $this->actingAs($this->user('owner'));
         $data = [
             'issuer' => ['name' => 'Example business'],
-            'due_days' => 30,
             'color' => 'url(https://example.test)',
             'services' => [['description' => 'Hosting', 'amount' => '200.00']],
         ];
@@ -249,7 +251,7 @@ final class BillingInvoiceTest extends TestCase
         $this->assertSame($owner->id, $payment->meta['recorded_by_user_id']);
         $this->assertSame('CHECK-101', $payment->meta['reference']);
         $this->assertSame(100000, $invoice->fresh()->outstandingCents());
-        $this->assertSame(BillingInvoice::STATUS_PARTIALLY_PAID, $invoice->fresh()->status());
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $invoice->fresh()->status());
 
         $this->from($show)->post($store, array_replace($first, ['amount' => '251.25']))->assertSessionHasErrors('payment_token');
         $this->post($store, array_replace($first, ['payment_token' => (string) Str::uuid(), 'amount' => '1000.01']))->assertSessionHasErrors('amount');
@@ -285,7 +287,7 @@ final class BillingInvoiceTest extends TestCase
         $this->assertSame(BillingPayment::STATUS_CANCELED, $payment->fresh()->status);
         $this->assertSame(2, $invoice->paymentRequest->payments()->count());
         $this->assertSame(25025, $invoice->fresh()->outstandingCents());
-        $this->assertSame(BillingInvoice::STATUS_PARTIALLY_PAID, $invoice->fresh()->status());
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $invoice->fresh()->status());
     }
 
     public function test_manual_reconciliation_rejects_drafts_invalid_input_other_invoices_and_provider_payments(): void
@@ -325,7 +327,7 @@ final class BillingInvoiceTest extends TestCase
         $this->assertSame(125025 - 1100, $invoice->fresh()->outstandingCents());
     }
 
-    public function test_invoice_filters_use_the_authoritative_balance_and_client_calendar(): void
+    public function test_invoice_filters_use_the_authoritative_balance_without_due_dates(): void
     {
         $this->travelTo(now('America/Chicago')->setDate(2026, 12, 3)->setTime(12, 0));
         $save = app(SaveBillingInvoiceDraftAction::class);
@@ -333,23 +335,90 @@ final class BillingInvoiceTest extends TestCase
         $customer = Contact::factory()->create();
         $draft = $save->handle($customer, $this->payload());
         $unpaid = $issue->handle($save->handle($customer, $this->payload()));
-        $partial = $issue->handle($save->handle($customer, array_replace($this->payload(), ['due_date' => BillingInvoice::today()])));
+        $partial = $issue->handle($save->handle($customer, $this->payload()));
         $paid = $issue->handle($save->handle($customer, $this->payload()));
         $record = app(RecordBillingPaymentAction::class);
         $record->handle($partial->paymentRequest, 'fixture', 'partial-filter', BillingPayment::STATUS_SUCCEEDED, 25, 'USD');
         $record->handle($paid->paymentRequest, 'fixture', 'paid-filter', BillingPayment::STATUS_SUCCEEDED, $paid->total_cents, 'USD');
         $this->travelTo(now('America/Chicago')->addDay());
-        $this->assertSame(BillingInvoice::STATUS_OVERDUE, $partial->fresh()->status());
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $partial->fresh()->status());
         $this->actingAs($this->user('owner'));
         foreach ([
             'all' => [$paid, $partial, $unpaid, $draft], 'outstanding' => [$partial, $unpaid],
-            'partially_paid' => [$partial], 'overdue' => [$partial], 'paid' => [$paid], 'draft' => [$draft],
+            'partially_paid' => [$partial], 'paid' => [$paid], 'draft' => [$draft],
         ] as $filter => $expected) {
             $ids = array_map(fn (BillingInvoice $invoice) => $invoice->id, $expected);
             $this->get(route('crm.billing.invoices.index', ['status' => $filter]))->assertOk()
                 ->assertViewHas('invoices', fn ($paginator) => $paginator->getCollection()->pluck('id')->all() === $ids);
         }
         $this->get(route('crm.billing.invoices.index', ['status' => 'unknown']))->assertStatus(422);
+        $this->get(route('crm.billing.invoices.index', ['status' => 'overdue']))->assertStatus(422);
+    }
+
+    public function test_manual_method_configuration_controls_new_payments_but_preserves_history_and_retries(): void
+    {
+        $owner = $this->user('owner');
+        $invoice = app(IssueBillingInvoiceAction::class)->handle(
+            app(SaveBillingInvoiceDraftAction::class)->handle(Contact::factory()->create(), $this->payload()),
+        );
+        $this->actingAs($owner);
+        $this->assertTrue(BillingManualPaymentMethod::query()->findOrFail('check')->active);
+        $create = route('crm.billing.invoices.settings.methods.store');
+        $attributes = ['label' => 'Bank deposit', 'sort_order' => 1, 'active' => '1', 'reference_required' => '1'];
+        $this->post($create, array_replace($attributes, ['label' => '']))->assertSessionHasErrors('label');
+        $this->post($create, $attributes)->assertRedirect(route('crm.billing.invoices.settings.edit'));
+        $method = BillingManualPaymentMethod::query()->where('label', 'Bank deposit')->sole();
+        $key = $method->getKey();
+        $update = route('crm.billing.invoices.settings.methods.update', $key);
+        $show = route('crm.billing.invoices.show', $invoice);
+        $store = route('crm.billing.invoices.payments.store', $invoice);
+        $this->get($show)->assertOk()->assertViewHas('paymentMethods', fn ($methods) => $methods->first()->getKey() === $key);
+
+        $receipt = [
+            'payment_token' => (string) Str::uuid(), 'amount' => '10.00', 'method' => $key,
+            'received_date' => BillingInvoice::today(),
+        ];
+        $this->post($store, $receipt)->assertSessionHasErrors('reference');
+        $this->assertSame(0, $invoice->paymentRequest->payments()->count());
+        $receipt['reference'] = 'DEP-001';
+        $this->post($store, $receipt)->assertRedirect($show);
+        $payment = $invoice->paymentRequest->payments()->sole();
+        $this->assertSame($key, $payment->meta['method']);
+        $this->assertSame('Bank deposit', $payment->meta['method_label']);
+
+        $this->patch($update, array_replace($attributes, ['label' => 'Bank transfer', 'active' => '0', 'sort_order' => 20]))->assertRedirect();
+        $this->assertFalse($method->fresh()->active);
+        $this->assertSame($key, $method->fresh()->getKey());
+        $this->get($show)->assertOk()->assertViewHas('paymentMethods', fn ($methods) => ! $methods->contains('key', $key));
+        $this->post($store, $receipt)->assertRedirect($show);
+        $this->post($store, array_replace($receipt, ['payment_token' => (string) Str::uuid()]))->assertSessionHasErrors('method');
+        $this->assertSame(1, $invoice->paymentRequest->payments()->count());
+        $this->assertSame('Bank deposit', BillingManualPaymentMethod::recordedLabel($payment->fresh()->meta));
+        $this->assertSame('Check', BillingManualPaymentMethod::recordedLabel(['method' => 'check']));
+        $this->patch($update, array_replace($attributes, ['label' => 'Bank transfer', 'reference_required' => '0']))->assertRedirect();
+        $this->post($store, array_replace($receipt, ['payment_token' => (string) Str::uuid(), 'reference' => null]))->assertRedirect($show);
+        $this->assertSame('Bank transfer', $invoice->paymentRequest->payments()->latest('id')->firstOrFail()->meta['method_label']);
+        $this->assertSame('Bank deposit', $payment->fresh()->meta['method_label']);
+        $this->assertSame(2000, $invoice->paymentRequest->fresh()->paid_cents);
+
+        $this->actingAs($this->user('member'));
+        $this->post($create, $attributes)->assertForbidden();
+        $this->patch($update, $attributes)->assertForbidden();
+    }
+
+    public function test_legacy_issued_due_date_is_preserved_but_never_controls_status(): void
+    {
+        $invoice = app(IssueBillingInvoiceAction::class)->handle(
+            app(SaveBillingInvoiceDraftAction::class)->handle(Contact::factory()->create(), $this->payload()),
+        );
+        $this->assertNull($invoice->due_date);
+        $legacy = '2020-01-01';
+        // Simulate a previously issued invoice; preserve the original document facts.
+        $invoice->forceFill(['due_date' => $legacy])->save();
+        $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $invoice->fresh()->status());
+        $this->assertSame($legacy, app(IssueBillingInvoiceAction::class)->handle($invoice)->due_date->toDateString());
+        $this->actingAs($this->user('owner'))->get(route('crm.billing.invoices.print', $invoice))->assertOk();
+        $this->assertSame($legacy, $invoice->fresh()->due_date->toDateString());
     }
 
     private function user(string $role): User
@@ -368,8 +437,7 @@ final class BillingInvoiceTest extends TestCase
                 ['description' => 'Website services', 'amount' => '1250'],
                 ['description' => 'Adjustment service', 'amount' => '0.25'],
             ],
-            'due_date' => now('America/Chicago')->addDays(30)->toDateString(),
-            'terms' => 'Net 30',
+            'terms' => 'Payment by bank transfer',
         ];
     }
 }

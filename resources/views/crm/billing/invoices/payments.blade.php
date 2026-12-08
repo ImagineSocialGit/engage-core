@@ -11,7 +11,9 @@
         <div><dt class="text-sm text-slate-600">Outstanding (USD)</dt><dd class="text-xl font-semibold">{{ $invoice::formatCents($invoice->outstandingCents()) }}</dd></div>
     </dl>
 </x-ui.card>
-@if($invoice->outstandingCents() > 0)
+@if($invoice->outstandingCents() > 0 && $paymentMethods->isEmpty())
+    <x-ui.card><p>No active manual payment methods. <a class="underline" href="{{ route('crm.billing.invoices.settings.edit') }}">Configure payment methods</a> before recording a receipt.</p></x-ui.card>
+@elseif($invoice->outstandingCents() > 0)
     <x-ui.card>
         <h2 class="text-lg font-semibold">Record payment</h2>
         <p class="mt-1 text-sm text-slate-600">Record funds already received. This does not charge the customer.</p>
@@ -25,8 +27,8 @@
                 <label class="space-y-1 text-sm font-medium">Method
                     <select name="method" class="{{ $fieldClass }}" required>
                         <option value="">Select method</option>
-                        @foreach($manual::METHODS as $key => $label)
-                            <option value="{{ $key }}" @selected(old('method') === $key)>{{ $label }}</option>
+                        @foreach($paymentMethods as $method)
+                            <option value="{{ $method->getKey() }}" @selected(old('method') === $method->getKey())>{{ $method->label }}{{ $method->reference_required ? ' (reference required)' : '' }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -34,7 +36,7 @@
                     <input type="date" name="received_date" class="{{ $fieldClass }}" required max="{{ $invoice::today() }}" value="{{ old('received_date', $invoice::today()) }}">
                 </label>
             </div>
-            <label class="block space-y-1 text-sm font-medium">Reference (optional)
+            <label class="block space-y-1 text-sm font-medium">Reference (required for some methods)
                 <input name="reference" class="{{ $fieldClass }}" maxlength="200" value="{{ old('reference') }}">
             </label>
             <label class="block space-y-1 text-sm font-medium">Notes (optional)
@@ -55,7 +57,7 @@
         <div class="border-t border-slate-200 py-4">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <p class="font-semibold">{{ $isManual ? ($manual::METHODS[$meta['method'] ?? ''] ?? 'Manual payment') : $payment->provider_key }}</p>
+                    <p class="font-semibold">{{ $isManual ? \App\Modules\Billing\Models\BillingManualPaymentMethod::recordedLabel($meta) : $payment->provider_key }}</p>
                     <p class="text-sm text-slate-600">{{ $isManual ? ($meta['received_date'] ?? '—') : ($payment->occurred_at?->copy()->setTimezone(config('client.timezone', 'UTC'))->toDateString() ?? '—') }}</p>
                 </div>
                 <div class="text-right">

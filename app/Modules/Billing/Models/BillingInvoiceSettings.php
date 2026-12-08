@@ -29,7 +29,7 @@ final class BillingInvoiceSettings extends Model
             'id' => self::PROFILE_ID,
             'issuer' => config('billing.invoice_issuer', []),
             'terms' => config('billing.invoice_terms'),
-            'due_days' => 30,
+            'due_days' => null,
             'branding' => ['color' => self::DEFAULT_COLOR, 'logo' => null],
             'services' => [],
         ]);

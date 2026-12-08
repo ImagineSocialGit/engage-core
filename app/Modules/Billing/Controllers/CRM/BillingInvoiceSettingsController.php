@@ -5,6 +5,7 @@ namespace App\Modules\Billing\Controllers\CRM;
 use App\Http\Controllers\Controller;
 use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
+use App\Modules\Billing\Models\BillingManualPaymentMethod;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,10 @@ final class BillingInvoiceSettingsController extends Controller
 {
     public function edit(): View
     {
-        return view('crm.billing.invoices.settings', ['settings' => BillingInvoiceSettings::current()]);
+        return view('crm.billing.invoices.settings', [
+            'settings' => BillingInvoiceSettings::current(),
+            'paymentMethods' => BillingManualPaymentMethod::query()->ordered()->get(),
+        ]);
     }
 
     public function update(Request $request): RedirectResponse
@@ -26,7 +30,6 @@ final class BillingInvoiceSettingsController extends Controller
             'issuer.email' => ['nullable', 'email', 'max:254'],
             'issuer.address' => ['nullable', 'string', 'max:2000'],
             'terms' => ['nullable', 'string', 'max:4000'],
-            'due_days' => ['required', 'integer', 'min:0', 'max:365'],
             'color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/D'],
             'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg', 'max:256', 'dimensions:max_width=1200,max_height=600'],
             'remove_logo' => ['nullable', 'boolean'],
@@ -86,7 +89,6 @@ final class BillingInvoiceSettingsController extends Controller
             $settings->fill([
                 'issuer' => $data['issuer'],
                 'terms' => $data['terms'] ?? null,
-                'due_days' => (int) $data['due_days'],
                 'branding' => [
                     'color' => strtolower($data['color']),
                     'logo' => $logo ?? (! empty($data['remove_logo']) ? null : $previousLogo),

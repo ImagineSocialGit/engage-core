@@ -10,9 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class BillingInvoice extends Model
 {
     public const STATUS_DRAFT = 'draft';
-    public const STATUS_ISSUED = 'issued';
-    public const STATUS_PARTIALLY_PAID = 'partially_paid';
-    public const STATUS_OVERDUE = 'overdue';
+    public const STATUS_OUTSTANDING = 'outstanding';
     public const STATUS_PAID = 'paid';
 
     protected $fillable = [
@@ -59,12 +57,7 @@ class BillingInvoice extends Model
             return self::STATUS_PAID;
         }
 
-        if ($this->due_date->toDateString() < self::today()) {
-            return self::STATUS_OVERDUE;
-        }
-
-        return $this->paymentRequest->paid_cents > 0
-            ? self::STATUS_PARTIALLY_PAID : self::STATUS_ISSUED;
+        return self::STATUS_OUTSTANDING;
     }
 
     public static function filters(): array
@@ -73,13 +66,12 @@ class BillingInvoice extends Model
             'all' => 'All invoices',
             'outstanding' => 'Outstanding',
             'partially_paid' => 'Partially paid',
-            'overdue' => 'Overdue',
             'paid' => 'Paid',
             'draft' => 'Drafts',
         ];
     }
 
-    /** Partial payment and overdue are overlapping filters, not stored states. */
+    /** Partial payment is a balance filter, not a lifecycle status. */
     public function scopePaymentFilter(Builder $query, string $filter): Builder
     {
         if ($filter === 'all') {
@@ -100,9 +92,6 @@ class BillingInvoice extends Model
                 $request->where('paid_cents', '>', 0);
             }
         });
-        if ($filter === 'overdue') {
-            $query->where('due_date', '<', self::today());
-        }
 
         return $query;
     }

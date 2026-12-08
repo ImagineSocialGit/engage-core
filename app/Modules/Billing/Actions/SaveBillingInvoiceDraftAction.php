@@ -34,7 +34,6 @@ final class SaveBillingInvoiceDraftAction
             'line_items.*' => ['required', 'array:description,amount'],
             'line_items.*.description' => ['required', 'string', 'max:500'],
             'line_items.*.amount' => ['required', 'string', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
-            'due_date' => ['required', 'date_format:Y-m-d'],
             'terms' => ['nullable', 'string', 'max:4000'],
         ])->validate();
 
@@ -83,7 +82,7 @@ final class SaveBillingInvoiceDraftAction
                 'recipient' => $validated['recipient'],
                 'line_items' => $lines,
                 'total_cents' => $total,
-                'due_date' => $validated['due_date'],
+                'due_date' => null,
                 'terms' => $validated['terms'] ?? null,
             ])->save();
 

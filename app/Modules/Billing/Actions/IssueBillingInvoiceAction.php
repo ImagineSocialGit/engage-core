@@ -29,9 +29,6 @@ final class IssueBillingInvoiceAction
             }
 
             $today = BillingInvoice::today();
-            if ($locked->due_date->toDateString() < $today) {
-                throw ValidationException::withMessages(['due_date' => 'The due date cannot precede the issue date.']);
-            }
 
             $price = BillingPrice::query()->create([
                 'billable_type' => $locked->getMorphClass(),
@@ -52,6 +49,7 @@ final class IssueBillingInvoiceAction
             $locked->forceFill([
                 'number' => sprintf('INV-%08d', $locked->getKey()),
                 'issue_date' => $today,
+                'due_date' => null,
                 'issued_at' => now(),
                 'billing_payment_request_id' => $request->getKey(),
             ])->save();

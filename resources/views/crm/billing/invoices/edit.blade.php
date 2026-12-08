@@ -116,7 +116,6 @@
                 </x-ui.card>
                 <x-ui.card>
                     <div class="space-y-3">
-                        <label class="block">Due date<input class="mt-1 block rounded-xl border border-slate-300 bg-white px-3 py-2" type="date" name="due_date" value="{{ $oldText('due_date', $invoice?->due_date?->toDateString() ?? now(config('client.timezone', 'UTC'))->addDays($settings->due_days)->toDateString()) }}" required></label>
                         <label class="block">Payment terms / instructions<x-ui.form.textarea class="mt-1" name="terms" rows="3" maxlength="4000">{{ $oldText('terms', $invoice ? $invoice->terms : $settings->terms) }}</x-ui.form.textarea></label>
                     </div>
                 </x-ui.card>

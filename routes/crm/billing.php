@@ -5,6 +5,7 @@ use App\Modules\Billing\Access\BillingAccessCapabilityContributor;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoicePaymentController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceSettingsController;
+use App\Modules\Billing\Controllers\CRM\BillingManualPaymentMethodController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContributor::MANAGE_INVOICES, 'cache.headers:private;no_store'])
@@ -16,6 +17,8 @@ Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContri
         Route::post('/', [BillingInvoiceController::class, 'store'])->name('store');
         Route::get('/settings', [BillingInvoiceSettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [BillingInvoiceSettingsController::class, 'update'])->name('settings.update');
+        Route::post('/settings/payment-methods', [BillingManualPaymentMethodController::class, 'store'])->name('settings.methods.store');
+        Route::patch('/settings/payment-methods/{method}', [BillingManualPaymentMethodController::class, 'update'])->name('settings.methods.update');
         Route::get('/{invoice}', [BillingInvoiceController::class, 'show'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('show');
         Route::get('/{invoice}/edit', [BillingInvoiceController::class, 'edit'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('edit');
         Route::patch('/{invoice}', [BillingInvoiceController::class, 'update'])->name('update');

@@ -14,13 +14,13 @@
         <x-ui.card>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="border-b text-slate-600"><tr><th class="p-3">Invoice</th><th class="p-3">Customer</th><th class="p-3">Due</th><th class="p-3">Status</th><th class="p-3 text-right">Total (USD)</th><th class="p-3 text-right">Outstanding (USD)</th></tr></thead>
+                    <thead class="border-b text-slate-600"><tr><th class="p-3">Invoice</th><th class="p-3">Customer</th><th class="p-3">Issued</th><th class="p-3">Status</th><th class="p-3 text-right">Total (USD)</th><th class="p-3 text-right">Outstanding (USD)</th></tr></thead>
                     <tbody>
                         @forelse($invoices as $invoice)
                             <tr class="border-b">
                                 <td class="p-3"><a class="font-semibold underline" href="{{ route('crm.billing.invoices.show', $invoice) }}">{{ $invoice->number ?? 'Draft #'.$invoice->id }}</a></td>
                                 <td class="p-3">{{ $invoice->recipient['name'] }}</td>
-                                <td class="p-3">{{ $invoice->due_date->toDateString() }}</td>
+                                <td class="p-3">{{ $invoice->issue_date?->toDateString() ?? '—' }}</td>
                                 <td class="p-3">{{ $invoice->statusLabel() }}</td>
                                 <td class="p-3 text-right">{{ $invoice::formatCents($invoice->total_cents) }}</td>
                                 <td class="p-3 text-right">{{ $invoice->isDraft() ? '—' : $invoice::formatCents($invoice->outstandingCents()) }}</td>

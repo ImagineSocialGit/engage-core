@@ -7,6 +7,7 @@ use App\Modules\Billing\Actions\IssueBillingInvoiceAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
+use App\Modules\Billing\Models\BillingManualPaymentMethod;
 use App\Modules\Billing\Services\BillingInvoicePdfRenderer;
 use App\Modules\Core\Access\Services\ContactVisibility;
 use App\Modules\Core\Models\Contact;
@@ -61,7 +62,10 @@ final class BillingInvoiceController extends Controller
 
     public function show(BillingInvoice $invoice): View
     {
-        return view('crm.billing.invoices.show', ['invoice' => $invoice->load(['paymentRequest.payments' => fn ($query) => $query->latest('id')])]);
+        return view('crm.billing.invoices.show', [
+            'invoice' => $invoice->load(['paymentRequest.payments' => fn ($query) => $query->latest('id')]),
+            'paymentMethods' => BillingManualPaymentMethod::query()->where('active', true)->ordered()->get(),
+        ]);
     }
 
     public function edit(Request $request, BillingInvoice $invoice, ContactVisibility $visibility): View

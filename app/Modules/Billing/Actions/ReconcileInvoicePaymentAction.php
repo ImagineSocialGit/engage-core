@@ -4,6 +4,7 @@ namespace App\Modules\Billing\Actions;
 
 use App\Models\User;
 use App\Modules\Billing\Models\BillingInvoice;
+use App\Modules\Billing\Models\BillingManualPaymentMethod;
 use App\Modules\Billing\Models\BillingPayment;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use Carbon\CarbonImmutable;
@@ -16,15 +17,6 @@ final class ReconcileInvoicePaymentAction
 {
     public const PROVIDER_KEY = 'manual_invoice';
 
-    public const METHODS = [
-        'check' => 'Check',
-        'cash' => 'Cash',
-        'ach' => 'ACH transfer',
-        'wire' => 'Wire transfer',
-        'external' => 'Externally processed payment',
-        'other' => 'Other',
-    ];
-
     public function __construct(private readonly RecordBillingPaymentAction $record) {}
 
     public function receive(BillingInvoice $invoice, User $actor, array $input): BillingPayment
@@ -32,7 +24,7 @@ final class ReconcileInvoicePaymentAction
         $data = Validator::make($input, [
             'payment_token' => ['required', 'string', 'uuid'],
             'amount' => ['required', 'string', 'regex:/^\d{1,9}(?:\.\d{1,2})?$/D'],
-            'method' => ['required', 'string'],
+            'method' => ['required', 'string', 'max:64'],
             'received_date' => ['required', 'date_format:Y-m-d'],
             'reference' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:2000'],
@@ -41,9 +33,6 @@ final class ReconcileInvoicePaymentAction
         $amount = BillingInvoice::parseCents($data['amount']);
         if ($amount < 1) {
             throw ValidationException::withMessages(['amount' => 'Enter a positive payment amount.']);
-        }
-        if (! array_key_exists($data['method'], self::METHODS)) {
-            throw ValidationException::withMessages(['method' => 'Select a supported payment method.']);
         }
         if ($data['received_date'] > BillingInvoice::today() || $data['received_date'] < '1970-01-02') {
             throw ValidationException::withMessages(['received_date' => 'Enter a valid past or current payment date.']);
@@ -77,6 +66,15 @@ final class ReconcileInvoicePaymentAction
                 return $existing;
             }
 
+            // Check current availability only for a new entry. Exact replays must survive settings changes.
+            $method = BillingManualPaymentMethod::query()->whereKey($facts['method'])->lockForUpdate()->first();
+            if ($method === null || ! $method->active || $method->getKey() !== $facts['method']) {
+                throw ValidationException::withMessages(['method' => 'Select an active payment method.']);
+            }
+            if ($method->reference_required && $facts['reference'] === null) {
+                throw ValidationException::withMessages(['reference' => 'This payment method requires a reference.']);
+            }
+
             if ($amount > $request->outstandingCents()) {
                 throw ValidationException::withMessages(['amount' => 'Payment cannot exceed the current outstanding balance.']);
             }
@@ -92,7 +90,7 @@ final class ReconcileInvoicePaymentAction
                 amountCents: $amount,
                 currency: $request->currency,
                 occurredAt: $occurredAt,
-                meta: $facts + ['recorded_at' => now()->toIso8601String()],
+                meta: $facts + ['method_label' => $method->label, 'recorded_at' => now()->toIso8601String()],
             );
         }, 3);
     }

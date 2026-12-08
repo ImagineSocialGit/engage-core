@@ -5,7 +5,7 @@
         @endif
         <h1>Invoice {{ $invoice->number ?? '(draft)' }}</h1>
         @if($invoice->issue_date)<p>Issued: {{ $invoice->issue_date->toDateString() }}</p>@endif
-        <p>Due: {{ $invoice->due_date->toDateString() }}</p>
+        @if(!$invoice->isDraft() && $invoice->due_date)<p>Due: {{ $invoice->due_date->toDateString() }}</p>@endif
     </header>
     <table class="invoice-parties"><tbody><tr>
         @foreach(['From' => $invoice->issuer, 'Bill to' => $invoice->recipient] as $label => $party)
