@@ -16,6 +16,7 @@ class BillingInvoice extends Model
     protected $fillable = [
         'contact_id', 'billing_payment_request_id', 'number', 'currency', 'total_cents',
         'issuer', 'recipient', 'line_items', 'due_date', 'terms', 'issue_date', 'issued_at', 'branding',
+        'billing_invoice_schedule_id', 'scheduled_on', 'schedule_sequence',
     ];
 
     protected function casts(): array
@@ -29,12 +30,19 @@ class BillingInvoice extends Model
             'due_date' => 'immutable_date',
             'issue_date' => 'immutable_date',
             'issued_at' => 'immutable_datetime',
+            'scheduled_on' => 'immutable_date',
+            'schedule_sequence' => 'integer',
         ];
     }
 
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(BillingInvoiceSchedule::class, 'billing_invoice_schedule_id');
     }
 
     public function paymentRequest(): BelongsTo

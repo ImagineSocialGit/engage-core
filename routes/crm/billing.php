@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuditProtectedDataRead;
 use App\Modules\Billing\Access\BillingAccessCapabilityContributor;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceController;
+use App\Modules\Billing\Controllers\CRM\BillingInvoiceScheduleController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoicePaymentController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceSettingsController;
 use App\Modules\Billing\Controllers\CRM\BillingManualPaymentMethodController;
@@ -27,4 +28,13 @@ Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContri
         Route::post('/{invoice}/payments/{payment}/reverse', [BillingInvoicePaymentController::class, 'reverse'])->name('payments.reverse');
         Route::get('/{invoice}/pdf', [BillingInvoiceController::class, 'pdf'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('pdf');
         Route::get('/{invoice}/print', [BillingInvoiceController::class, 'print'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('print');
+    });
+
+Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContributor::MANAGE_INVOICES, 'cache.headers:private;no_store'])
+    ->prefix('billing/schedules')
+    ->name('crm.billing.schedules.')
+    ->group(function (): void {
+        Route::get('/', [BillingInvoiceScheduleController::class, 'index'])->middleware(AuditProtectedDataRead::class.':billing_schedule,list')->name('index');
+        Route::get('/{schedule}', [BillingInvoiceScheduleController::class, 'show'])->middleware(AuditProtectedDataRead::class.':billing_schedule,view')->name('show');
+        Route::patch('/{schedule}', [BillingInvoiceScheduleController::class, 'update'])->name('update');
     });

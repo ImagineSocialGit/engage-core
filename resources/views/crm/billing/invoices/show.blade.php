@@ -17,6 +17,11 @@
                 @endif
             </div>
         </div>
+        @if($invoice->billing_invoice_schedule_id)
+            <x-ui.card>
+                <p class="text-sm">Scheduled invoice #{{ $invoice->schedule_sequence }} · {{ $invoice->scheduled_on?->toDateString() }} · <a class="font-semibold underline" href="{{ route('crm.billing.schedules.show', $invoice->billing_invoice_schedule_id) }}">View billing schedule</a></p>
+            </x-ui.card>
+        @endif
         @if(session('payment_notice'))
             <div role="status" class="rounded-xl border border-green-300 bg-green-50 p-4 text-green-900">{{ session('payment_notice') }}</div>
         @endif

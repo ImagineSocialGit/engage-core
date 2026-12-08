@@ -274,6 +274,16 @@ Only a successful manually recorded entry can be reversed through this workspace
 
 Invoice status is derived: draft, outstanding or paid. Partially paid is a filter and balance condition within outstanding, not a separate lifecycle status. Invoice age and previous due dates do not affect these states. Issued document snapshots and original face value remain unchanged. Payment history and current balance are operator-workspace data, not an amended invoice PDF or receipt.
 
+## Invoice schedules and installment billing
+
+One-time invoices keep the existing draft/issue workflow. A recurring arrangement or finite installment arrangement uses the same validated authoring snapshot (USD fixed-fee services, issuer, recipient, terms and branding). Creating an arrangement saves a paused schedule rather than issuing an invoice. Operators review the next twelve scheduled dates and amounts, then explicitly activate. The arrangement snapshot and cadence are immutable in this batch; pause, resume or permanently cancel the schedule, and create a replacement if future pricing or timing must change. No existing issued invoice is modified by schedule state changes.
+
+`BillingScheduleCalendar` is the date-only recurrence authority. Intervals are 1–120 days, weeks or months from the original anchor (three months is quarterly, twelve months is annual). Month intervals shorten to the last day of a shorter month, then return to the original anchor day. Recurring schedules also accept up to 24 distinct explicit annual MM-DD dates; February 29 is skipped in non-leap years. The first occurrence is on or after the start; an optional end date is inclusive. The schedule snapshots the client timezone at creation. For installments, the start and interval determine 2–120 occurrences, without a separate end date. Installments split the agreed total and each service in integer cents, allocating remainder cents across successive installments; zero-share lines are omitted and the total must permit at least one cent per installment. A recurring arrangement uses the full template amount each occurrence. The actual issue date remains the date on which Billing issues the invoice; its separate scheduled date identifies the original occurrence. Dates are not payment deadlines.
+
+`billing:generate-scheduled-invoices` is registered only by the Billing provider and scheduled every five minutes through the existing Laravel scheduler. It scans active arrangements and issues up to 24 eligible occurrences per schedule per invocation. A paused schedule does not advance. Resume catches up all missed occurrences (including those during downtime or pause), subject to the per-invocation cap; cancellation never issues further occurrences. A deleted or unavailable Contact pauses generation; a manager must explicitly reactivate if the Contact becomes available again. Schedule cursor advancement, the invoice and its obligation commit together in a transaction; locking the schedule plus unique date/sequence constraints prevent duplicate generation even with overlapping runs. Failed occurrences roll back, are reported using schedule ID and exception type, and remain eligible for retry. The existing invoice issuance action creates each payment obligation. No additional queue worker, environment setting or external service is required; the existing scheduler must be operational. Issuance is not delivery or payment collection.
+
+The schedule workspace uses the existing global Billing invoice-management capability and protected-data read audit. Contact visibility restricts initial customer selection and activation; background issuance follows the approved active schedule, not the initiating user's subsequent access state. Schedule totals are calculated from linked invoices and their authoritative payment requests: invoiced, paid and outstanding issued amounts are distinct from the not-yet-invoiced installment commitment. Cancellation stops future billing without voiding invoices or changing payment records. No separate balance ledger, mandatory due date, Commerce dependency, Jobs/Contracts/Estimates dependency or subscription charging engine is introduced.
+
 ## Deferred capabilities
 
 Do not add these until an approved workflow requires them:
@@ -282,14 +292,12 @@ Do not add these until an approved workflow requires them:
 durable invoice delivery and archival PDF bytes
 invoice voiding and credit notes
 online invoice collection
-recurring invoice schedules
 configurable unpaid-invoice reminders
 subscriptions
 tax calculation
 discount engines
 accounting/general ledger
 stored payment methods
-installment schedules
 multi-currency conversion
 refund-detail workflow
 chargebacks/disputes
@@ -306,4 +314,4 @@ Billing owns:
 database/migrations/modules/billing
 ```
 
-Billing is not enabled by default, but is already selected by existing clients. Invoice, settings and manual method schema upgrades preserve the original foundation migration and existing payment obligations. The due-date compatibility migration makes legacy date and period fields nullable without backfilling or modifying issued rows; rollback to mandatory dates is refused if undated rows exist. Use the module-aware installation/migration lifecycle for enabled clients.
+Billing is not enabled by default, but is already selected by existing clients. Invoice, settings, manual method and schedule schema upgrades preserve the original foundation migration and existing payment obligations. The due-date compatibility migration makes legacy date and period fields nullable without backfilling or modifying issued rows; rollback to mandatory dates is refused if undated rows exist. Use the module-aware installation/migration lifecycle for enabled clients.

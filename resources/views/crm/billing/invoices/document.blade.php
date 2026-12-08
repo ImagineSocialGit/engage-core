@@ -4,6 +4,9 @@
             <img src="{{ $logo }}" alt="" class="invoice-logo">
         @endif
         <h1>Invoice {{ $invoice->number ?? '(draft)' }}</h1>
+        @if($invoice->schedule_sequence && $invoice->schedule?->kind === \App\Modules\Billing\Models\BillingInvoiceSchedule::KIND_INSTALLMENTS)
+            <p>Installment {{ $invoice->schedule_sequence }} of {{ $invoice->schedule->installment_count }}</p>
+        @endif
         @if($invoice->issue_date)<p>Issued: {{ $invoice->issue_date->toDateString() }}</p>@endif
         @if(!$invoice->isDraft() && $invoice->due_date)<p>Due: {{ $invoice->due_date->toDateString() }}</p>@endif
     </header>

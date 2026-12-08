@@ -65,10 +65,13 @@
                     return is_string($value) ? $value : '';
                 };
             @endphp
-            <form method="POST" action="{{ $invoice ? route('crm.billing.invoices.update', $invoice) : route('crm.billing.invoices.store') }}" class="space-y-5">
+            <form method="POST" action="{{ $invoice ? route('crm.billing.invoices.update', $invoice) : route('crm.billing.invoices.store') }}" class="space-y-5" @unless($invoice) x-data="{ arrangement: @js($oldText('arrangement', 'single')), recurrenceMode: @js($oldText('recurrence_mode', 'interval')) }" @endunless>
                 @csrf
                 @if($invoice) @method('PATCH') @endif
                 <input type="hidden" name="contact_id" value="{{ $contact->id }}">
+                @unless($invoice)
+                    @include('crm.billing.schedules.fields')
+                @endunless
                 <div class="grid gap-4 lg:grid-cols-2">
                     @foreach(['issuer' => ['From', $issuer], 'recipient' => ['Bill to', $recipient]] as $key => [$label, $party])
                         <x-ui.card>
@@ -97,6 +100,10 @@
                         total() { return (this.lines.reduce((sum, line) => sum + this.cents(line.amount), 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); }
                     }" class="space-y-3">
                         <h2 class="text-lg font-semibold">Services (USD)</h2>
+                        @unless($invoice)
+                            <p x-show="arrangement === 'installments'" class="text-sm text-slate-600">Enter the entire agreed amount. It will be divided across the scheduled invoices.</p>
+                            <p x-show="arrangement === 'recurring'" class="text-sm text-slate-600">Enter the amount to invoice on each scheduled date.</p>
+                        @endunless
                         @if(count($savedServices))
                             <div class="flex flex-wrap items-end gap-3">
                                 <label class="flex-1">Saved service<select x-model="selection" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2"><option value="">Choose a saved service</option><template x-for="(item, index) in saved" :key="index"><option :value="index" x-text="item.description + ' — $' + item.amount"></option></template></select></label>
@@ -119,7 +126,7 @@
                         <label class="block">Payment terms / instructions<x-ui.form.textarea class="mt-1" name="terms" rows="3" maxlength="4000">{{ $oldText('terms', $invoice ? $invoice->terms : $settings->terms) }}</x-ui.form.textarea></label>
                     </div>
                 </x-ui.card>
-                <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white">Save draft</button>
+                <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white" @unless($invoice) x-text="arrangement === 'single' ? 'Save draft' : 'Preview schedule'" @endunless>Save draft</button>
             </form>
         @endif
     </div>

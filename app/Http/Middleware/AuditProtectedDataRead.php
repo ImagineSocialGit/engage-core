@@ -34,10 +34,11 @@ final class AuditProtectedDataRead
             'contact' => 'contact',
             'commerce_order' => 'commerceOrder',
             'billing_invoice' => 'invoice',
+            'billing_schedule' => 'schedule',
             default => null,
         };
 
-        if (! in_array($resource, ['contact', 'commerce_order', 'commerce_privacy', 'billing_invoice'], true)) {
+        if (! in_array($resource, ['contact', 'commerce_order', 'commerce_privacy', 'billing_invoice', 'billing_schedule'], true)) {
             return $response;
         }
 

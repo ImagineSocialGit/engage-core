@@ -3,6 +3,7 @@
 namespace App\Modules\Billing\Controllers\CRM;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Billing\Actions\CreateBillingInvoiceScheduleAction;
 use App\Modules\Billing\Actions\IssueBillingInvoiceAction;
 use App\Modules\Billing\Actions\SaveBillingInvoiceDraftAction;
 use App\Modules\Billing\Models\BillingInvoice;
@@ -51,10 +52,14 @@ final class BillingInvoiceController extends Controller
         ]);
     }
 
-    public function store(Request $request, ContactVisibility $visibility, SaveBillingInvoiceDraftAction $save): RedirectResponse
+    public function store(Request $request, ContactVisibility $visibility, SaveBillingInvoiceDraftAction $save, CreateBillingInvoiceScheduleAction $createSchedule): RedirectResponse
     {
-        $input = $request->validate(['contact_id' => ['required', 'integer', 'min:1']]);
+        $input = $request->validate(['contact_id' => ['required', 'integer', 'min:1'], 'arrangement' => ['nullable', 'in:single,recurring,installments']]);
         $contact = $visibility->apply(Contact::query(), $request->user())->findOrFail($input['contact_id']);
+        if (($input['arrangement'] ?? 'single') !== 'single') {
+            $schedule = $createSchedule->handle($contact, $request->user(), $request->all());
+            return redirect()->route('crm.billing.schedules.show', $schedule);
+        }
         $invoice = $save->handle($contact, $request->all());
 
         return redirect()->route('crm.billing.invoices.show', $invoice);

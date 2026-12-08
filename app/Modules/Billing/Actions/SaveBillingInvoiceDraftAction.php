@@ -21,6 +21,38 @@ final class SaveBillingInvoiceDraftAction
             throw ValidationException::withMessages(['contact_id' => 'A saved customer is required.']);
         }
 
+        $snapshot = $this->snapshot($input);
+
+        return DB::transaction(function () use ($contact, $snapshot, $invoice): BillingInvoice {
+            $customer = Contact::query()->whereKey($contact->getKey())->lockForUpdate()->firstOrFail();
+            $draft = $invoice === null
+                ? new BillingInvoice
+                : BillingInvoice::query()->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! $draft->isDraft()) {
+                throw ValidationException::withMessages(['invoice' => 'Issued invoices cannot be edited.']);
+            }
+
+            if ($draft->exists && (int) $draft->contact_id !== (int) $customer->getKey()) {
+                throw ValidationException::withMessages(['contact_id' => 'The draft customer cannot be changed.']);
+            }
+
+            if (! $draft->exists) {
+                $draft->branding = BillingInvoiceSettings::current()->branding;
+            }
+
+            $draft->fill([
+                'contact_id' => $customer->getKey(),
+                'due_date' => null,
+            ] + $snapshot)->save();
+
+            return $draft->refresh();
+        });
+    }
+
+    /** Shared authoring validation for standalone invoices and schedule templates. */
+    public function snapshot(array $input): array
+    {
         $validated = Validator::make($input, [
             'issuer' => ['required', 'array:name,email,address'],
             'issuer.name' => ['required', 'string', 'max:200'],
@@ -57,36 +89,13 @@ final class SaveBillingInvoiceDraftAction
             $total += $amount;
         }
 
-        return DB::transaction(function () use ($contact, $validated, $invoice, $lines, $total): BillingInvoice {
-            $customer = Contact::query()->whereKey($contact->getKey())->lockForUpdate()->firstOrFail();
-            $draft = $invoice === null
-                ? new BillingInvoice
-                : BillingInvoice::query()->whereKey($invoice->getKey())->lockForUpdate()->firstOrFail();
-
-            if (! $draft->isDraft()) {
-                throw ValidationException::withMessages(['invoice' => 'Issued invoices cannot be edited.']);
-            }
-
-            if ($draft->exists && (int) $draft->contact_id !== (int) $customer->getKey()) {
-                throw ValidationException::withMessages(['contact_id' => 'The draft customer cannot be changed.']);
-            }
-
-            if (! $draft->exists) {
-                $draft->branding = BillingInvoiceSettings::current()->branding;
-            }
-
-            $draft->fill([
-                'contact_id' => $customer->getKey(),
-                'currency' => 'USD',
-                'issuer' => $validated['issuer'],
-                'recipient' => $validated['recipient'],
-                'line_items' => $lines,
-                'total_cents' => $total,
-                'due_date' => null,
-                'terms' => $validated['terms'] ?? null,
-            ])->save();
-
-            return $draft->refresh();
-        });
+        return [
+            'currency' => 'USD',
+            'issuer' => $validated['issuer'],
+            'recipient' => $validated['recipient'],
+            'line_items' => $lines,
+            'total_cents' => $total,
+            'terms' => $validated['terms'] ?? null,
+        ];
     }
 }
