@@ -148,6 +148,36 @@ final class BillingInvoiceScheduleTest extends TestCase
         $this->assertSame(0, $other->invoices()->count());
     }
 
+    public function test_expanded_service_lines_are_copied_into_recurring_invoices_not_resolved_from_current_settings(): void
+    {
+        $owner = $this->user('owner');
+        $contact = Contact::factory()->create();
+        $this->actingAs($owner);
+        $settings = [
+            'issuer' => ['name' => 'Issuer'], 'color' => '#123456',
+            'services' => [['name' => 'Hosting', 'description' => '{{domain}} - Hosting', 'amount' => '10.00', 'parameterized' => '1']],
+        ];
+        $this->put(route('crm.billing.invoices.settings.update'), $settings)->assertRedirect();
+        $lines = [
+            ['description' => 'example.com - Hosting', 'amount' => '10.00'],
+            ['description' => 'example.org - Hosting', 'amount' => '10.00'],
+        ];
+        $this->post(route('crm.billing.invoices.store'), array_replace($this->payload($contact), [
+            'arrangement' => 'recurring', 'interval' => 3, 'line_items' => $lines,
+        ]))->assertRedirect();
+        $schedule = BillingInvoiceSchedule::query()->sole();
+        $this->patch(route('crm.billing.schedules.update', $schedule), ['status' => 'active'])->assertRedirect();
+        $settings['services'][0]['amount'] = '25.00';
+        $settings['services'][0]['description'] = '{{domain}} - New hosting';
+        $this->put(route('crm.billing.invoices.settings.update'), $settings)->assertRedirect();
+        $this->travelTo(now('America/Chicago')->setDate(2026, 12, 15)->setTime(12, 0));
+        $this->assertSame(0, $this->runGenerator());
+        $invoice = $schedule->invoices()->sole();
+        $this->assertSame(2000, $invoice->total_cents);
+        $this->assertSame(array_column($lines, 'description'), array_column($invoice->line_items, 'description'));
+        $this->assertSame([1000, 1000], array_column($invoice->line_items, 'amount_cents'));
+    }
+
     public function test_invalid_schedule_never_creates_an_invoice_or_arrangement(): void
     {
         $owner = $this->user('owner');

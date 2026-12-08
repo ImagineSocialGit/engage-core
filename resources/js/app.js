@@ -1,5 +1,6 @@
 import Alpine from 'alpinejs'
 
+import billingLineItemEditor from './pages/billing-line-item-editor'
 import flowRouteEditor from './pages/flow-route-editor'
 import initializeMediaLibrary from './pages/media-library'
 import initializeSchedulingPublicBooking from './pages/scheduling-public-booking'
@@ -10,6 +11,7 @@ import { createReportingClient } from './reporting/client'
 window.Alpine = Alpine
 window.EngageReporting = createReportingClient()
 
+Alpine.data('billingLineItemEditor', billingLineItemEditor)
 Alpine.data('flowRouteEditor', flowRouteEditor)
 Alpine.data('webinarRegistrationPage', webinarRegistrationPage)
 

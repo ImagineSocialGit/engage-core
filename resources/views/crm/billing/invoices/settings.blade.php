@@ -8,10 +8,15 @@
                 $value = old($key, $fallback);
                 return is_string($value) || is_int($value) ? (string) $value : '';
             };
-            $services = array_map(fn ($line) => ['description' => $line['description'], 'amount' => \App\Modules\Billing\Models\BillingInvoice::formatCents($line['amount_cents'])], $settings->services);
-            $oldServices = old('services', $services);
+            $services = \App\Modules\Billing\Services\BillingServiceTemplate::authoringOptions($settings->services);
+            $oldServices = old('services', old('services_present') ? [] : $services);
             $oldServices = is_array($oldServices) ? array_values(array_filter($oldServices, 'is_array')) : $services;
-            $oldServices = array_map(fn ($line) => ['description' => is_string($line['description'] ?? null) ? $line['description'] : '', 'amount' => is_string($line['amount'] ?? null) ? $line['amount'] : ''], array_slice($oldServices, 0, 100));
+            $oldServices = array_map(fn ($line) => [
+                'name' => is_string($line['name'] ?? null) ? $line['name'] : '',
+                'description' => is_string($line['description'] ?? null) ? $line['description'] : '',
+                'amount' => is_string($line['amount'] ?? null) ? $line['amount'] : '',
+                'parameterized' => in_array($line['parameterized'] ?? null, ['1', 1, true], true) ? '1' : '0',
+            ], array_slice($oldServices, 0, 100));
         @endphp
         <form method="POST" action="{{ route('crm.billing.invoices.settings.update') }}" enctype="multipart/form-data" class="space-y-5">
             @csrf @method('PUT')
@@ -38,14 +43,22 @@
                 </div>
             </x-ui.card>
             <x-ui.card>
-                <div x-data="{ services: @js($oldServices), nextId: 0, init() { this.services = this.services.map(line => ({ ...line, id: this.nextId++ })); }, add() { if (this.services.length < 100) this.services.push({ id: this.nextId++, description: '', amount: '' }); } }" class="space-y-4">
+                <div x-data="{ services: @js($oldServices), nextId: 0, init() { this.services = this.services.map(line => ({ ...line, id: this.nextId++ })); }, add() { if (this.services.length < 100) this.services.push({ id: this.nextId++, name: '', description: '', amount: '', parameterized: '0' }); } }" class="space-y-4">
                     <h2 class="text-lg font-semibold">Saved services (USD)</h2>
-                    <p class="text-sm text-slate-600">Choose these fixed-fee items when creating an invoice. Changes never alter existing invoice lines.</p>
+                    <p class="text-sm text-slate-600">Save fixed-fee services or use variables for details that differ between line items. Changes never alter existing invoices or schedules.</p>
+                    <input type="hidden" name="services_present" value="1">
                     <template x-for="(line, index) in services" :key="line.id">
-                        <div class="grid gap-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
-                            <label>Description<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][description]`" x-model="line.description" maxlength="500" required></label>
-                            <label>Amount<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][amount]`" x-model="line.amount" inputmode="decimal" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" required></label>
-                            <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-red-700" @click="services.splice(index, 1)">Remove</button>
+                        <div class="space-y-3 rounded-xl border border-slate-200 p-3">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <label>Service name (optional)<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][name]`" x-model="line.name" maxlength="120" placeholder="Website hosting"></label>
+                                <label>Service type<select class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][parameterized]`" x-model="line.parameterized"><option value="0">Fixed description</option><option value="1">Description with variables</option></select></label>
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
+                                <label>Description<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][description]`" x-model="line.description" maxlength="500" required></label>
+                                <label>Amount<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`services[${index}][amount]`" x-model="line.amount" inputmode="decimal" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" required></label>
+                                <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-red-700" @click="services.splice(index, 1)">Remove</button>
+                            </div>
+                            <p x-show="line.parameterized === '1'" class="text-sm text-slate-600">Example: <code>@{{domain}} — Site hosting and updates</code>. Use lowercase variable names (letters, digits, underscores; starting with a letter). Up to eight distinct variables; a single variable accepts multiple values when adding the service.</p>
                         </div>
                     </template>
                     <button type="button" :disabled="services.length >= 100" @click="add()" class="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-40">Add saved service</button>

@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Billing\Models\BillingManualPaymentMethod;
+use App\Modules\Billing\Services\BillingServiceTemplate;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 final class BillingInvoiceSettingsController extends Controller
 {
@@ -34,18 +36,37 @@ final class BillingInvoiceSettingsController extends Controller
             'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg', 'max:256', 'dimensions:max_width=1200,max_height=600'],
             'remove_logo' => ['nullable', 'boolean'],
             'services' => ['nullable', 'array', 'max:100'],
-            'services.*' => ['required', 'array:description,amount'],
+            'services.*' => ['required', 'array:name,description,amount,parameterized'],
+            'services.*.name' => ['nullable', 'string', 'max:120'],
+            'services.*.parameterized' => ['sometimes', 'required', 'boolean'],
             'services.*.description' => ['required', 'string', 'max:500'],
             'services.*.amount' => ['required', 'string', 'regex:/^\d{1,7}(?:\.\d{1,2})?$/D'],
         ]);
 
         $services = [];
-        foreach (array_values($data['services'] ?? []) as $service) {
+        foreach ($data['services'] ?? [] as $index => $service) {
             $amount = BillingInvoice::parseCents($service['amount']);
             if ($amount < 1 || trim($service['description']) === '') {
                 throw ValidationException::withMessages(['services' => 'Each saved service needs a description and positive amount.']);
             }
-            $services[] = ['description' => trim($service['description']), 'amount_cents' => $amount];
+            $description = trim($service['description']);
+            $name = trim($service['name'] ?? '');
+            $parameterized = (bool) ($service['parameterized'] ?? false);
+            if ($parameterized) {
+                try {
+                    BillingServiceTemplate::variables($description);
+                } catch (InvalidArgumentException $exception) {
+                    throw ValidationException::withMessages(['services.'.$index.'.description' => $exception->getMessage()]);
+                }
+            }
+            $entry = ['description' => $description, 'amount_cents' => $amount];
+            if ($name !== '') {
+                $entry['name'] = $name;
+            }
+            if ($parameterized) {
+                $entry['parameterized'] = true;
+            }
+            $services[] = $entry;
         }
 
         // Decode and re-encode only bounded raster images. Never persist or fetch a logo URL.

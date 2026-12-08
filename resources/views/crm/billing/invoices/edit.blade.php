@@ -54,7 +54,7 @@
             @php
                 $issuer = $invoice?->issuer ?? $settings->issuer;
                 $recipient = $invoice?->recipient ?? ['name' => $contact->name ?: trim($contact->first_name.' '.$contact->last_name), 'email' => $contact->email];
-                $savedServices = array_map(fn ($line) => ['description' => $line['description'], 'amount' => \App\Modules\Billing\Models\BillingInvoice::formatCents($line['amount_cents'])], $settings->services);
+                $savedServices = \App\Modules\Billing\Services\BillingServiceTemplate::authoringOptions($settings->services);
                 $lines = $invoice ? array_map(fn ($line) => ['description' => $line['description'], 'amount' => $invoice::formatCents($line['amount_cents'])], $invoice->line_items) : [['description' => '', 'amount' => '']];
                 $oldLines = old('line_items', $lines);
                 $oldLines = is_array($oldLines) ? array_values(array_filter($oldLines, 'is_array')) : $lines;
@@ -84,43 +84,7 @@
                         </x-ui.card>
                     @endforeach
                 </div>
-                <x-ui.card>
-                    <div x-data="{
-                        lines: @js($oldLines), saved: @js($savedServices), selection: '', nextId: 0,
-                        init() { this.lines = this.lines.map(line => ({ ...line, id: this.nextId++ })); },
-                        add(line = {description: '', amount: ''}) { if (this.lines.length < 50) this.lines.push({ ...line, id: this.nextId++ }); },
-                        addSaved() {
-                            if (this.selection === '' || !this.saved[this.selection]) return;
-                            const line = this.saved[this.selection];
-                            if (this.lines.length === 1 && !this.lines[0].description && !this.lines[0].amount) Object.assign(this.lines[0], line);
-                            else this.add(line);
-                            this.selection = '';
-                        },
-                        cents(value) { if (!/^[0-9]{1,7}(\.[0-9]{1,2})?$/.test(value)) return 0; const [whole, fraction = ''] = value.split('.'); return Number(whole) * 100 + Number(fraction.padEnd(2, '0')); },
-                        total() { return (this.lines.reduce((sum, line) => sum + this.cents(line.amount), 0) / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' }); }
-                    }" class="space-y-3">
-                        <h2 class="text-lg font-semibold">Services (USD)</h2>
-                        @unless($invoice)
-                            <p x-show="arrangement === 'installments'" class="text-sm text-slate-600">Enter the entire agreed amount. It will be divided across the scheduled invoices.</p>
-                            <p x-show="arrangement === 'recurring'" class="text-sm text-slate-600">Enter the amount to invoice on each scheduled date.</p>
-                        @endunless
-                        @if(count($savedServices))
-                            <div class="flex flex-wrap items-end gap-3">
-                                <label class="flex-1">Saved service<select x-model="selection" class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2"><option value="">Choose a saved service</option><template x-for="(item, index) in saved" :key="index"><option :value="index" x-text="item.description + ' — $' + item.amount"></option></template></select></label>
-                                <button type="button" @click="addSaved()" :disabled="selection === '' || lines.length >= 50" class="rounded-lg border border-slate-300 px-3 py-2 disabled:opacity-40">Add saved service</button>
-                            </div>
-                        @endif
-                        <template x-for="(line, index) in lines" :key="line.id">
-                            <div class="grid gap-2 sm:grid-cols-[1fr_10rem_auto] sm:items-end">
-                                <label>Description<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`line_items[${index}][description]`" x-model="line.description" maxlength="500" required></label>
-                                <label>Amount<input class="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2" :name="`line_items[${index}][amount]`" x-model="line.amount" inputmode="decimal" pattern="[0-9]{1,7}(\.[0-9]{1,2})?" required></label>
-                                <button type="button" class="rounded-lg border px-3 py-2 text-red-700 disabled:opacity-40" :disabled="lines.length === 1" @click="lines.splice(index, 1)">Remove</button>
-                            </div>
-                        </template>
-                        <button type="button" :disabled="lines.length >= 50" @click="add()" class="rounded-lg border px-3 py-2 disabled:opacity-40">Add service</button>
-                        <div class="flex justify-end gap-3 border-t border-slate-200 pt-3 text-lg font-semibold"><span>Invoice total</span><output x-text="total()" aria-live="polite"></output></div>
-                    </div>
-                </x-ui.card>
+                @include('crm.billing.invoices.line-items')
                 <x-ui.card>
                     <div class="space-y-3">
                         <label class="block">Payment terms / instructions<x-ui.form.textarea class="mt-1" name="terms" rows="3" maxlength="4000">{{ $oldText('terms', $invoice ? $invoice->terms : $settings->terms) }}</x-ui.form.textarea></label>

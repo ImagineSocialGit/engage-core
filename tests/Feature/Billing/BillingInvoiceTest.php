@@ -15,6 +15,7 @@ use App\Modules\Billing\Models\BillingPayment;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Models\BillingPrice;
 use App\Modules\Billing\Providers\BillingModuleServiceProvider;
+use App\Modules\Billing\Services\BillingServiceTemplate;
 use App\Modules\Core\Access\Models\UserAccessProfile;
 use App\Modules\Core\Access\Services\UserAccessService;
 use App\Modules\Core\Access\Support\AccessCapabilityRegistry;
@@ -191,6 +192,57 @@ final class BillingInvoiceTest extends TestCase
 
         $this->actingAs($this->user('member'))->get(route('crm.billing.invoices.settings.edit'))->assertForbidden();
         $this->put(route('crm.billing.invoices.settings.update'), $data)->assertForbidden();
+    }
+
+    public function test_saved_service_templates_are_optional_authoring_presets_and_snapshots_remain_independent(): void
+    {
+        $customer = Contact::factory()->create();
+        $this->actingAs($this->user('owner'));
+        $data = [
+            'issuer' => ['name' => 'Issuer'], 'color' => '#123456',
+            'services' => [
+                ['description' => 'Legacy {{literal}}', 'amount' => '5.00'],
+                ['name' => ' Hosting ', 'description' => '{{domain}} - Site hosting and updates', 'amount' => '10.00', 'parameterized' => '1'],
+                ['description' => '{{product}} for {{customer}} ({{product}})', 'amount' => '4.25', 'parameterized' => '1'],
+            ],
+        ];
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertRedirect();
+        $settings = BillingInvoiceSettings::current();
+        $this->assertEquals(['description' => 'Legacy {{literal}}', 'amount_cents' => 500], $settings->services[0]);
+        $options = BillingServiceTemplate::authoringOptions($settings->services);
+        $this->assertSame([], $options[0]['variables']);
+        $this->assertSame('Hosting', $options[1]['name']);
+        $this->assertSame(['domain'], $options[1]['variables']);
+        $this->assertSame('10.00', $options[1]['amount']);
+        $this->assertSame(['product', 'customer'], $options[2]['variables']);
+        $this->get(route('crm.billing.invoices.settings.edit'))->assertOk();
+        $this->get(route('crm.billing.invoices.create', ['contact_id' => $customer->id]))->assertOk();
+
+        $lines = [
+            ['description' => 'example.com - Site hosting and updates', 'amount' => '10.00'],
+            ['description' => 'example.org - Site hosting and updates', 'amount' => '10.00'],
+            ['description' => 'example.net - Site hosting and updates', 'amount' => '11.00'],
+        ];
+        $this->post(route('crm.billing.invoices.store'), array_replace($this->payload(), [
+            'contact_id' => $customer->id, 'line_items' => $lines,
+        ]))->assertRedirect();
+        $invoice = BillingInvoice::query()->sole();
+        $this->assertSame(3100, $invoice->total_cents);
+        $this->assertSame(array_column($lines, 'description'), array_column($invoice->line_items, 'description'));
+        $this->get(route('crm.billing.invoices.edit', $invoice))->assertOk();
+        $this->post(route('crm.billing.invoices.issue', $invoice))->assertRedirect();
+
+        $data['services'][1]['description'] = '{{domain}} - New hosting plan';
+        $data['services'][1]['amount'] = '20.00';
+        $this->put(route('crm.billing.invoices.settings.update'), $data)->assertRedirect();
+        $this->assertSame($invoice->line_items, $invoice->fresh()->line_items);
+        $this->assertSame(3100, $invoice->fresh()->total_cents);
+
+        foreach (['No variable', '{{Domain}}', '{{domain}', '{{{domain}}}', '{{domain}} {{bad-name}}'] as $invalid) {
+            $data['services'][1]['description'] = $invalid;
+            $this->put(route('crm.billing.invoices.settings.update'), $data)->assertSessionHasErrors('services.1.description');
+        }
+        $this->assertSame('{{domain}} - New hosting plan', BillingInvoiceSettings::current()->services[1]['description']);
     }
 
     public function test_invalid_settings_are_rejected_and_legacy_invoices_render_neutrally(): void
