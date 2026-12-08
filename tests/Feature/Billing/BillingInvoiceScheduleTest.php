@@ -14,6 +14,7 @@ use App\Modules\Billing\Models\BillingPayment;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Providers\BillingModuleServiceProvider;
 use App\Modules\Billing\Services\BillingInvoiceScheduleService;
+use App\Modules\Billing\Services\BillingInvoiceDesign;
 use App\Modules\Core\Access\Models\UserAccessProfile;
 use App\Modules\Core\Access\Services\UserAccessService;
 use App\Modules\Core\Access\Support\AccessCapabilityRegistry;
@@ -62,7 +63,7 @@ final class BillingInvoiceScheduleTest extends TestCase
         $this->assertNull(app(BillingInvoiceScheduleService::class)->generateNext($schedule->id));
         // Branding and customer snapshots were captured when the arrangement was authored.
         $contact->update(['name' => 'Changed name']);
-        BillingInvoiceSettings::query()->create(['id' => 1, 'issuer' => ['name' => 'New issuer'], 'branding' => ['color' => '#abcdef'], 'services' => []]);
+        BillingInvoiceSettings::query()->create(['id' => 1, 'issuer' => ['name' => 'New issuer'], 'branding' => ['color' => '#abcdef', 'design' => array_replace(BillingInvoiceDesign::options(null), ['layout' => 'centered'])], 'services' => []]);
         $this->travelTo(now('America/Chicago')->setDate(2026, 12, 15)->setTime(0, 1));
         $this->assertSame(0, $this->runGenerator());
         $first = BillingInvoice::query()->sole();
@@ -71,6 +72,7 @@ final class BillingInvoiceScheduleTest extends TestCase
         $this->assertSame('2026-12-15', $first->issue_date->toDateString());
         $this->assertSame('Recipient', $first->recipient['name']);
         $this->assertSame(BillingInvoiceSettings::DEFAULT_COLOR, $first->brandColor());
+        $this->assertSame('classic', BillingInvoiceDesign::options($first->branding)['layout']);
         $this->assertSame(BillingInvoice::STATUS_OUTSTANDING, $first->status());
         $this->assertNull($first->due_date);
         $this->assertSame(0, $this->runGenerator());
@@ -188,6 +190,101 @@ final class BillingInvoiceScheduleTest extends TestCase
         $this->post(route('crm.billing.invoices.store'), array_replace($this->payload($contact), ['starts_on' => '2026-12-07']))->assertSessionHasErrors('starts_on');
         $this->assertSame(0, BillingInvoiceSchedule::query()->count());
         $this->assertSame(0, BillingInvoice::query()->count());
+    }
+
+    public function test_paused_arrangement_can_be_revised_before_issuance(): void
+    {
+        $owner = $this->user('owner');
+        $contact = Contact::factory()->create();
+        $payload = $this->payload($contact);
+        $schedule = app(CreateBillingInvoiceScheduleAction::class)->handle($contact, $owner, $payload);
+        $this->actingAs($owner)->get(route('crm.billing.schedules.edit', $schedule))->assertOk()
+            ->assertViewHas('schedule', fn ($value) => $value->is($schedule));
+        $this->put(route('crm.billing.schedules.revise', $schedule), array_replace($payload, [
+            'schedule_revision' => $schedule->fresh()->editRevision(), 'schedule_label' => 'Hosting',
+            'arrangement' => 'recurring', 'starts_on' => '2026-12-20', 'interval' => 3,
+            'line_items' => [['description' => 'example.com - Hosting', 'amount' => '10.00']],
+        ]))->assertRedirect(route('crm.billing.schedules.show', $schedule));
+        $schedule->refresh();
+        $this->assertSame('paused', $schedule->status);
+        $this->assertSame('recurring', $schedule->kind);
+        $this->assertNull($schedule->installment_count);
+        $this->assertSame(1000, $schedule->invoice_snapshot['total_cents']);
+        $this->assertSame(['2026-12-20', '2027-03-20', '2027-06-20'], array_column(app(BillingInvoiceScheduleService::class)->preview($schedule, 3), 'date'));
+        $this->assertSame(0, $schedule->invoices()->count());
+        $this->actingAs($this->user('member'))->get(route('crm.billing.schedules.edit', $schedule))->assertForbidden();
+        $this->put(route('crm.billing.schedules.revise', $schedule), $payload)->assertForbidden();
+    }
+
+    public function test_recurring_edits_preserve_issued_invoices_and_unchanged_month_end_anchor(): void
+    {
+        $owner = $this->user('owner');
+        $contact = Contact::factory()->create();
+        $payload = array_replace($this->payload($contact), ['arrangement' => 'recurring', 'starts_on' => '2027-01-31']);
+        $schedule = app(CreateBillingInvoiceScheduleAction::class)->handle($contact, $owner, $payload);
+        $service = app(BillingInvoiceScheduleService::class);
+        $service->transition($schedule, 'active');
+        $before = $schedule->fresh()->editRevision();
+        $this->travelTo(now('America/Chicago')->setDate(2027, 1, 31)->setTime(12, 0));
+        $first = $service->generateNext($schedule->id);
+        $this->assertNotNull($first);
+        $original = $first->getAttributes();
+        $schedule->refresh();
+        $changed = array_replace($payload, [
+            'schedule_revision' => $before, 'starts_on' => '2027-02-28',
+            'line_items' => [['description' => 'example.com - Hosting', 'amount' => '25.00']],
+        ]);
+        $this->actingAs($owner)->put(route('crm.billing.schedules.revise', $schedule), $changed)->assertSessionHasErrors('schedule_revision');
+        $changed['schedule_revision'] = $schedule->editRevision();
+        $this->put(route('crm.billing.schedules.revise', $schedule), $changed)->assertRedirect(route('crm.billing.schedules.show', $schedule));
+        $schedule->refresh();
+        $this->assertSame('active', $schedule->status);
+        $this->assertSame(['2027-02-28', '2027-03-31', '2027-04-30'], array_column($service->preview($schedule, 3), 'date'));
+        $this->assertSame([2500, 2500, 2500], array_column($service->preview($schedule, 3), 'total_cents'));
+        $changed['schedule_revision'] = $schedule->editRevision();
+        $changed['starts_on'] = '2027-03-15';
+        $changed['interval'] = 3;
+        $this->put(route('crm.billing.schedules.revise', $schedule), $changed)->assertRedirect(route('crm.billing.schedules.show', $schedule));
+        $schedule->refresh();
+        $this->assertSame(['2027-03-15', '2027-06-15', '2027-09-15'], array_column($service->preview($schedule, 3), 'date'));
+        $this->travelTo(now('America/Chicago')->setDate(2027, 3, 15)->setTime(12, 0));
+        $second = $service->generateNext($schedule->id);
+        $this->assertNotNull($second);
+        $this->assertSame(2, $second->schedule_sequence);
+        $this->assertSame(2500, $second->total_cents);
+        $this->assertSame($original, $first->fresh()->getAttributes());
+        $this->assertNull($service->generateNext($schedule->id));
+        $this->assertSame(2, $schedule->invoices()->count());
+    }
+
+    public function test_started_installments_allow_new_dates_but_not_changed_financial_commitment(): void
+    {
+        $owner = $this->user('owner');
+        $contact = Contact::factory()->create();
+        $payload = $this->payload($contact);
+        $schedule = app(CreateBillingInvoiceScheduleAction::class)->handle($contact, $owner, $payload);
+        $service = app(BillingInvoiceScheduleService::class);
+        $service->transition($schedule, 'active');
+        $this->travelTo(now('America/Chicago')->setDate(2026, 12, 15)->setTime(12, 0));
+        $this->assertNotNull($service->generateNext($schedule->id));
+        $schedule->refresh();
+        $this->actingAs($owner)->get(route('crm.billing.schedules.edit', $schedule))->assertOk();
+        $changed = array_replace($payload, ['schedule_revision' => $schedule->editRevision(), 'starts_on' => '2027-01-20', 'interval' => 2]);
+        $this->put(route('crm.billing.schedules.revise', $schedule), array_replace($changed, ['installment_count' => 5]))->assertSessionHasErrors('line_items');
+        $this->put(route('crm.billing.schedules.revise', $schedule), array_replace($changed, ['line_items' => [['description' => 'Changed', 'amount' => '200.01']]]))->assertSessionHasErrors('line_items');
+        $this->put(route('crm.billing.schedules.revise', $schedule), array_replace($changed, ['arrangement' => 'recurring']))->assertSessionHasErrors('arrangement');
+        $this->put(route('crm.billing.schedules.revise', $schedule), array_replace($changed, ['starts_on' => '2026-12-15']))->assertSessionHasErrors('starts_on');
+        $this->put(route('crm.billing.schedules.revise', $schedule), $changed)->assertRedirect(route('crm.billing.schedules.show', $schedule));
+        $schedule->refresh();
+        $this->assertSame(['2027-01-20', '2027-03-20', '2027-05-20'], array_column($service->preview($schedule), 'date'));
+        $this->travelTo(now('America/Chicago')->setDate(2027, 5, 20)->setTime(12, 0));
+        $this->assertSame(0, $this->runGenerator());
+        $this->assertSame('completed', $schedule->fresh()->status);
+        $this->assertSame(4, $schedule->invoices()->count());
+        $this->assertSame(20001, (int) $schedule->invoices()->sum('total_cents'));
+        $this->get(route('crm.billing.schedules.edit', $schedule))->assertStatus(409);
+        $changed['schedule_revision'] = $schedule->fresh()->editRevision();
+        $this->put(route('crm.billing.schedules.revise', $schedule), $changed)->assertSessionHasErrors('schedule');
     }
 
     private function runGenerator(): int

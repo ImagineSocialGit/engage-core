@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Billing\Models\BillingInvoiceSchedule;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Billing\Services\BillingScheduleCalendar;
+use App\Modules\Billing\Services\BillingInvoiceScheduleDefinition;
 use App\Modules\Core\Models\Contact;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -13,58 +14,21 @@ use Illuminate\Validation\ValidationException;
 
 final class CreateBillingInvoiceScheduleAction
 {
-    public function __construct(private readonly SaveBillingInvoiceDraftAction $drafts, private readonly BillingScheduleCalendar $calendar) {}
+    public function __construct(private readonly BillingInvoiceScheduleDefinition $definition, private readonly BillingScheduleCalendar $calendar) {}
 
     public function handle(Contact $contact, User $actor, array $input): BillingInvoiceSchedule
     {
-        $data = Validator::make($input, [
-            'arrangement' => ['required', 'in:recurring,installments'],
-            'schedule_token' => ['required', 'string', 'uuid'],
-            'schedule_label' => ['required', 'string', 'max:150'],
-            'starts_on' => ['required', 'date_format:Y-m-d'],
-            'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
-            'recurrence_mode' => ['required', 'in:interval,annual_dates'],
-            'interval' => ['required_if:recurrence_mode,interval', 'nullable', 'integer', 'min:1', 'max:120'],
-            'interval_unit' => ['required_if:recurrence_mode,interval', 'nullable', 'in:days,weeks,months'],
-            'annual_dates' => ['required_if:recurrence_mode,annual_dates', 'nullable', 'string', 'max:200'],
-            'installment_count' => ['required_if:arrangement,installments', 'nullable', 'integer', 'min:2', 'max:120'],
-        ])->validate();
-
-        $snapshot = $this->drafts->snapshot($input);
-        $label = trim($data['schedule_label']);
-        if ($label === '') {
-            throw ValidationException::withMessages(['schedule_label' => 'Enter a schedule name.']);
-        }
-        $installments = $data['arrangement'] === BillingInvoiceSchedule::KIND_INSTALLMENTS;
-        $count = $installments ? (int) $data['installment_count'] : null;
-        if ($installments && ($snapshot['total_cents'] < $count || $data['recurrence_mode'] !== 'interval' || ! empty($data['ends_on']))) {
-            throw ValidationException::withMessages(['installment_count' => 'Installments require a positive amount for every payment, an interval, and no separate end date.']);
-        }
-        $recurrence = ['mode' => $data['recurrence_mode']];
-        if ($recurrence['mode'] === 'annual_dates') {
-            $dates = array_map('trim', explode(',', $data['annual_dates']));
-            if (count($dates) > 24 || count(array_unique($dates)) !== count($dates)) {
-                throw ValidationException::withMessages(['annual_dates' => 'Enter up to 24 distinct annual dates.']);
-            }
-            foreach ($dates as $date) {
-                if (! preg_match('/^(\d{2})-(\d{2})$/D', $date, $parts) || ! checkdate((int) $parts[1], (int) $parts[2], 2000)) {
-                    throw ValidationException::withMessages(['annual_dates' => 'Use valid MM-DD dates separated by commas.']);
-                }
-            }
-            sort($dates, SORT_STRING);
-            $recurrence['dates'] = $dates;
-        } else {
-            $recurrence += ['interval' => (int) $data['interval'], 'unit' => $data['interval_unit']];
-        }
+        $data = Validator::make($input, ['schedule_token' => ['required', 'string', 'uuid']])->validate();
+        $definition = $this->definition->validate($input);
+        $snapshot = $definition['invoice_snapshot'];
+        unset($definition['invoice_snapshot']);
         $timezone = (string) config('client.timezone', 'UTC');
-        $first = $this->calendar->first($data['starts_on'], $recurrence);
-        $end = $data['ends_on'] ?? null;
+        $first = $this->calendar->first($definition['starts_on'], $definition['recurrence']);
+        $end = $definition['ends_on'];
         $facts = [
             'contact_id' => (int) $contact->getKey(), 'created_by_user_id' => (int) $actor->getKey(),
-            'label' => $label, 'kind' => $data['arrangement'], 'timezone' => $timezone,
-            'starts_on' => $data['starts_on'], 'ends_on' => $end, 'installment_count' => $count,
-            'recurrence' => $recurrence,
-        ];
+            'timezone' => $timezone,
+        ] + $definition;
 
         try {
             return DB::transaction(function () use ($contact, $data, $facts, $snapshot, $first, $end, $timezone): BillingInvoiceSchedule {
@@ -86,7 +50,7 @@ final class CreateBillingInvoiceScheduleAction
                     }
                     return $existing;
                 }
-                if ($data['starts_on'] < now($timezone)->toDateString() || ($end !== null && $first > $end)) {
+                if ($facts['starts_on'] < now($timezone)->toDateString() || ($end !== null && $first > $end)) {
                     throw ValidationException::withMessages(['starts_on' => 'Choose a current or future start with at least one scheduled invoice.']);
                 }
 

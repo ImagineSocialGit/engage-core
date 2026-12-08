@@ -16,6 +16,8 @@ use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Models\BillingPrice;
 use App\Modules\Billing\Providers\BillingModuleServiceProvider;
 use App\Modules\Billing\Services\BillingServiceTemplate;
+use App\Modules\Billing\Services\BillingInvoiceDesign;
+use App\Modules\Billing\Services\BillingInvoicePdfRenderer;
 use App\Modules\Core\Access\Models\UserAccessProfile;
 use App\Modules\Core\Access\Services\UserAccessService;
 use App\Modules\Core\Access\Support\AccessCapabilityRegistry;
@@ -471,6 +473,95 @@ final class BillingInvoiceTest extends TestCase
         $this->assertSame($legacy, app(IssueBillingInvoiceAction::class)->handle($invoice)->due_date->toDateString());
         $this->actingAs($this->user('owner'))->get(route('crm.billing.invoices.print', $invoice))->assertOk();
         $this->assertSame($legacy, $invoice->fresh()->due_date->toDateString());
+    }
+
+    public function test_invoice_design_preview_is_non_mutating_and_new_invoices_snapshot_saved_design(): void
+    {
+        $this->actingAs($this->user('owner'));
+        $customer = Contact::factory()->create();
+        $this->get(route('crm.billing.invoices.design.edit'))->assertOk();
+        $this->assertFalse(BillingInvoiceSettings::current()->exists);
+        $before = app(IssueBillingInvoiceAction::class)->handle(
+            app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload()),
+        );
+        $legacy = $before->branding;
+        $design = array_replace(BillingInvoiceDesign::options(null), [
+            'layout' => 'split', 'font' => 'serif', 'density' => 'compact', 'line_style' => 'striped',
+            'header_text' => 'Header <script>alert(1)</script>', 'footer_text' => 'Sample footer',
+            'recipient_email' => false, 'issuer_address' => false,
+        ]);
+        $data = ['color' => '#123456', 'design' => $design, 'logo' => UploadedFile::fake()->image('logo.png', 120, 60)];
+        $preview = $this->post(route('crm.billing.invoices.design.preview'), $data)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $preview->getContent());
+        $this->assertStringStartsWith('inline;', $preview->headers->get('Content-Disposition'));
+        $this->assertFalse(BillingInvoiceSettings::current()->exists);
+        $this->assertSame(1, BillingInvoice::query()->count());
+        $this->assertSame(1, BillingPaymentRequest::query()->count());
+        $this->assertSame(0, BillingPayment::query()->count());
+        // A preview download is also non-mutating.
+        $download = $this->post(route('crm.billing.invoices.design.preview'), $data + ['download' => '1'])->assertOk();
+        $this->assertStringStartsWith('attachment;', $download->headers->get('Content-Disposition'));
+        $this->assertFalse(BillingInvoiceSettings::current()->exists);
+        $this->post(route('crm.billing.invoices.design.update'), $data)->assertRedirect(route('crm.billing.invoices.design.edit'));
+        $settings = BillingInvoiceSettings::current();
+        $this->assertEquals($design, BillingInvoiceDesign::options($settings->branding));
+        $this->assertStringStartsWith('data:image/png;base64,', $settings->branding['logo']);
+        $this->assertSame($legacy, $before->fresh()->branding);
+        $this->assertSame('classic', BillingInvoiceDesign::options($before->branding)['layout']);
+
+        // General settings can be updated without touching presentation or its logo.
+        $this->put(route('crm.billing.invoices.settings.update'), [
+            'issuer' => ['name' => 'Current issuer'], 'terms' => 'Bank transfer',
+            'services' => [['description' => 'Hosting', 'amount' => '10.00']],
+        ])->assertRedirect();
+        $this->assertEquals($settings->branding, BillingInvoiceSettings::current()->branding);
+        $after = app(IssueBillingInvoiceAction::class)->handle(
+            app(SaveBillingInvoiceDraftAction::class)->handle($customer, $this->payload()),
+        );
+        $this->assertEquals($settings->branding, $after->branding);
+        $this->assertSame(125025, $after->total_cents);
+        $html = view('crm.billing.invoices.document', ['invoice' => $after])->render();
+        $this->assertStringContainsString('invoice-header-split', $html);
+        $this->assertStringContainsString('invoice-font-serif', $html);
+        $this->assertStringContainsString('invoice-row-alternate', $html);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('customer@example.test', $html);
+        $this->assertStringNotContainsString('100 Example Street', $html);
+        $this->assertStringContainsString('billing@example.test', $html);
+        $pdf = $this->get(route('crm.billing.invoices.pdf', $after))->assertOk();
+        $this->assertStringStartsWith('%PDF-', $pdf->getContent());
+        $this->get(route('crm.billing.invoices.print', $after))->assertOk();
+        $this->get(route('crm.billing.invoices.design.preview'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+
+        // Saving a design does not change services, identity or payment instructions.
+        $data['design']['layout'] = 'centered';
+        unset($data['logo']);
+        $this->post(route('crm.billing.invoices.design.update'), $data)->assertRedirect();
+        $this->assertSame('Current issuer', BillingInvoiceSettings::current()->issuer['name']);
+        $this->assertSame('Bank transfer', BillingInvoiceSettings::current()->terms);
+        $this->assertSame(1000, BillingInvoiceSettings::current()->services[0]['amount_cents']);
+        $this->assertEquals($settings->branding, $after->fresh()->branding);
+    }
+
+    public function test_invoice_design_rejects_invalid_choices_and_requires_billing_access(): void
+    {
+        $this->actingAs($this->user('owner'));
+        $data = ['color' => '#123456', 'design' => BillingInvoiceDesign::options(null)];
+        $bad = $data;
+        $bad['design']['font'] = 'url(https://example.test/font)';
+        $this->post(route('crm.billing.invoices.design.preview'), $bad)->assertStatus(422);
+        $this->post(route('crm.billing.invoices.design.update'), $bad)->assertSessionHasErrors('design.font');
+        $this->assertFalse(BillingInvoiceSettings::current()->exists);
+        $this->actingAs($this->user('member'));
+        $this->get(route('crm.billing.invoices.design.edit'))->assertForbidden();
+        $this->get(route('crm.billing.invoices.design.preview'))->assertForbidden();
+        $this->post(route('crm.billing.invoices.design.preview'), $data)->assertForbidden();
+        $this->post(route('crm.billing.invoices.design.update'), $data)->assertForbidden();
+        $this->actingAs($this->user('owner'));
+        $draft = app(SaveBillingInvoiceDraftAction::class)->handle(Contact::factory()->create(), $this->payload());
+        $this->expectException(\LogicException::class);
+        app(BillingInvoicePdfRenderer::class)->renderSample($draft);
     }
 
     private function user(string $role): User

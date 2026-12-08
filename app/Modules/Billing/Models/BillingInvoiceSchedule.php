@@ -45,6 +45,24 @@ final class BillingInvoiceSchedule extends Model
         return in_array($this->status, [self::STATUS_COMPLETED, self::STATUS_CANCELED], true);
     }
 
+    /** Detect stale edit forms, including issuance and status transitions. */
+    public function editRevision(): string
+    {
+        return hash('sha256', serialize($this->getRawOriginal()));
+    }
+
+    public function editStartDate(): string
+    {
+        return $this->generated_count > 0
+            ? ($this->next_on?->toDateString() ?? $this->starts_on->toDateString())
+            : $this->starts_on->toDateString();
+    }
+
+    public function financialTermsLocked(): bool
+    {
+        return $this->kind === self::KIND_INSTALLMENTS && $this->generated_count > 0;
+    }
+
     public function today(): string
     {
         return now($this->timezone)->toDateString();

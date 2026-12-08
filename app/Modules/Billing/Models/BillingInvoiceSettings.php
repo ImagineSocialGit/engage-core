@@ -3,6 +3,7 @@
 namespace App\Modules\Billing\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 final class BillingInvoiceSettings extends Model
 {
@@ -33,5 +34,22 @@ final class BillingInvoiceSettings extends Model
             'branding' => ['color' => self::DEFAULT_COLOR, 'logo' => null],
             'services' => [],
         ]);
+    }
+
+    /** Call inside a transaction before modifying the singleton. */
+    public static function lockCurrent(): self
+    {
+        $defaults = self::current();
+        DB::table($defaults->getTable())->insertOrIgnore([
+            'id' => self::PROFILE_ID,
+            'issuer' => json_encode($defaults->issuer, JSON_THROW_ON_ERROR),
+            'terms' => $defaults->terms,
+            'due_days' => $defaults->due_days,
+            'branding' => json_encode($defaults->branding, JSON_THROW_ON_ERROR),
+            'services' => json_encode($defaults->services, JSON_THROW_ON_ERROR),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return self::query()->lockForUpdate()->findOrFail(self::PROFILE_ID);
     }
 }

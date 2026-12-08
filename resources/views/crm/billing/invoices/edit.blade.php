@@ -1,7 +1,14 @@
-<x-layouts.crm title="Billing" :heading="$invoice ? 'Edit draft' : 'New invoice'" module="billing">
+<x-layouts.crm title="Billing" :heading="isset($schedule) ? 'Edit arrangement' : ($invoice ? 'Edit draft' : 'New invoice')" module="billing">
+    @php
+        $schedule = $schedule ?? null;
+    @endphp
     <div class="space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <a href="{{ route('crm.billing.invoices.index') }}" class="text-sm font-semibold underline">All invoices</a>
+            @if($schedule)
+                <a href="{{ route('crm.billing.schedules.show', $schedule) }}" class="text-sm font-semibold underline">Back to arrangement</a>
+            @else
+                <a href="{{ route('crm.billing.invoices.index') }}" class="text-sm font-semibold underline">All invoices</a>
+            @endif
             <a href="{{ route('crm.billing.invoices.settings.edit') }}" class="text-sm font-semibold underline">Billing settings</a>
         </div>
         @if($errors->any())
@@ -52,22 +59,36 @@
             </x-ui.card>
         @else
             @php
-                $issuer = $invoice?->issuer ?? $settings->issuer;
-                $recipient = $invoice?->recipient ?? ['name' => $contact->name ?: trim($contact->first_name.' '.$contact->last_name), 'email' => $contact->email];
+                $snapshot = $schedule?->invoice_snapshot;
+                $issuer = $snapshot['issuer'] ?? $invoice?->issuer ?? $settings->issuer;
+                $recipient = $snapshot['recipient'] ?? $invoice?->recipient ?? ['name' => $contact->name ?: trim($contact->first_name.' '.$contact->last_name), 'email' => $contact->email];
                 $savedServices = \App\Modules\Billing\Services\BillingServiceTemplate::authoringOptions($settings->services);
-                $lines = $invoice ? array_map(fn ($line) => ['description' => $line['description'], 'amount' => $invoice::formatCents($line['amount_cents'])], $invoice->line_items) : [['description' => '', 'amount' => '']];
+                $sourceLines = $snapshot['line_items'] ?? $invoice?->line_items;
+                $lines = $sourceLines ? array_map(fn ($line) => ['description' => $line['description'], 'amount' => \App\Modules\Billing\Models\BillingInvoice::formatCents($line['amount_cents'])], $sourceLines) : [['description' => '', 'amount' => '']];
                 $oldLines = old('line_items', $lines);
                 $oldLines = is_array($oldLines) ? array_values(array_filter($oldLines, 'is_array')) : $lines;
                 $oldLines = array_map(fn ($line) => ['description' => is_string($line['description'] ?? null) ? $line['description'] : '', 'amount' => is_string($line['amount'] ?? null) ? $line['amount'] : ''], array_slice($oldLines, 0, 50));
                 $oldLines = $oldLines ?: $lines;
-                $oldText = static function (string $key, $fallback = ''): string {
-                    $value = old($key, $fallback);
+                $scheduleDefaults = $schedule ? [
+                    'arrangement' => $schedule->kind, 'schedule_label' => $schedule->label,
+                    'starts_on' => $schedule->editStartDate(), 'ends_on' => $schedule->ends_on?->toDateString() ?? '',
+                    'installment_count' => (string) ($schedule->installment_count ?? 4),
+                    'recurrence_mode' => $schedule->recurrence['mode'], 'interval' => (string) ($schedule->recurrence['interval'] ?? 1),
+                    'interval_unit' => $schedule->recurrence['unit'] ?? 'months',
+                    'annual_dates' => implode(', ', $schedule->recurrence['dates'] ?? []),
+                ] : [];
+                $oldText = static function (string $key, $fallback = '') use ($scheduleDefaults): string {
+                    $value = old($key, $scheduleDefaults[$key] ?? $fallback);
                     return is_string($value) ? $value : '';
                 };
             @endphp
-            <form method="POST" action="{{ $invoice ? route('crm.billing.invoices.update', $invoice) : route('crm.billing.invoices.store') }}" class="space-y-5" @unless($invoice) x-data="{ arrangement: @js($oldText('arrangement', 'single')), recurrenceMode: @js($oldText('recurrence_mode', 'interval')) }" @endunless>
+            <form method="POST" action="{{ $schedule ? route('crm.billing.schedules.revise', $schedule) : ($invoice ? route('crm.billing.invoices.update', $invoice) : route('crm.billing.invoices.store')) }}" class="space-y-5" @unless($invoice) x-data="{ arrangement: @js($schedule && $schedule->generated_count > 0 ? $schedule->kind : $oldText('arrangement', 'single')), recurrenceMode: @js($oldText('recurrence_mode', 'interval')) }" @endunless>
                 @csrf
-                @if($invoice) @method('PATCH') @endif
+                @if($schedule)
+                    @method('PUT')
+                    <input type="hidden" name="schedule_revision" value="{{ $oldText('schedule_revision', $schedule->editRevision()) }}">
+                    <p class="rounded-lg border border-slate-200 p-3 text-sm">Changes apply only to invoices not yet generated. The arrangement keeps its current status. Review upcoming dates after saving.</p>
+                @elseif($invoice) @method('PATCH') @endif
                 <input type="hidden" name="contact_id" value="{{ $contact->id }}">
                 @unless($invoice)
                     @include('crm.billing.schedules.fields')
@@ -84,13 +105,25 @@
                         </x-ui.card>
                     @endforeach
                 </div>
-                @include('crm.billing.invoices.line-items')
+                @if($schedule?->financialTermsLocked())
+                    <x-ui.card>
+                        <h2 class="mb-3 text-lg font-semibold">Agreed services</h2>
+                        <p class="mb-3 text-sm text-slate-600">Services and installment amounts are fixed after the first installment is issued.</p>
+                        @foreach($lines as $index => $line)
+                            <div class="flex justify-between gap-3 py-1"><span>{{ $line['description'] }}</span><span>${{ $line['amount'] }}</span></div>
+                            <input type="hidden" name="line_items[{{ $index }}][description]" value="{{ $line['description'] }}">
+                            <input type="hidden" name="line_items[{{ $index }}][amount]" value="{{ $line['amount'] }}">
+                        @endforeach
+                    </x-ui.card>
+                @else
+                    @include('crm.billing.invoices.line-items')
+                @endif
                 <x-ui.card>
                     <div class="space-y-3">
-                        <label class="block">Payment terms / instructions<x-ui.form.textarea class="mt-1" name="terms" rows="3" maxlength="4000">{{ $oldText('terms', $invoice ? $invoice->terms : $settings->terms) }}</x-ui.form.textarea></label>
+                        <label class="block">Payment terms / instructions<x-ui.form.textarea class="mt-1" name="terms" rows="3" maxlength="4000">{{ $oldText('terms', $schedule ? ($snapshot['terms'] ?? '') : ($invoice ? $invoice->terms : $settings->terms)) }}</x-ui.form.textarea></label>
                     </div>
                 </x-ui.card>
-                <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white" @unless($invoice) x-text="arrangement === 'single' ? 'Save draft' : 'Preview schedule'" @endunless>Save draft</button>
+                <button class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white" @if(!$invoice && !$schedule) x-text="arrangement === 'single' ? 'Save draft' : 'Preview schedule'" @endif>{{ $schedule ? 'Save arrangement' : 'Save draft' }}</button>
             </form>
         @endif
     </div>

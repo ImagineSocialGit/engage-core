@@ -15,6 +15,6 @@
     </style>
 </head>
 <body>
-    @include('crm.billing.invoices.document', ['invoice' => $invoice])
+    @include('crm.billing.invoices.document', ['invoice' => $invoice, 'sample' => $sample ?? false])
 </body>
 </html>

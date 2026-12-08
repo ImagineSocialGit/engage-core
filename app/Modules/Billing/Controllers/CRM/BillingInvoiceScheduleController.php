@@ -3,6 +3,8 @@
 namespace App\Modules\Billing\Controllers\CRM;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Billing\Actions\UpdateBillingInvoiceScheduleAction;
+use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Billing\Models\BillingInvoiceSchedule;
 use App\Modules\Billing\Models\BillingPaymentRequest;
 use App\Modules\Billing\Services\BillingInvoiceScheduleService;
@@ -32,6 +34,25 @@ final class BillingInvoiceScheduleController extends Controller
             'customerAvailable' => $schedule->contact()->exists(),
             'invoices' => $schedule->invoices()->with('paymentRequest')->latest('schedule_sequence')->paginate(30),
         ]);
+    }
+
+    public function edit(Request $request, BillingInvoiceSchedule $schedule, ContactVisibility $visibility): View
+    {
+        abort_if($schedule->isTerminal(), 409);
+        $contact = $visibility->apply(Contact::query(), $request->user())->findOrFail($schedule->contact_id);
+
+        return view('crm.billing.invoices.edit', [
+            'invoice' => null, 'schedule' => $schedule, 'contact' => $contact,
+            'settings' => BillingInvoiceSettings::current(),
+        ]);
+    }
+
+    public function revise(Request $request, BillingInvoiceSchedule $schedule, ContactVisibility $visibility, UpdateBillingInvoiceScheduleAction $action): RedirectResponse
+    {
+        $contact = $visibility->apply(Contact::query(), $request->user())->findOrFail($schedule->contact_id);
+        $action->handle($schedule, $contact, $request->all());
+
+        return redirect()->route('crm.billing.schedules.show', $schedule);
     }
 
     public function update(Request $request, BillingInvoiceSchedule $schedule, ContactVisibility $visibility, BillingInvoiceScheduleService $service): RedirectResponse

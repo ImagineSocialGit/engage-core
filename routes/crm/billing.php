@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuditProtectedDataRead;
 use App\Modules\Billing\Access\BillingAccessCapabilityContributor;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceController;
+use App\Modules\Billing\Controllers\CRM\BillingInvoiceDesignController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceScheduleController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoicePaymentController;
 use App\Modules\Billing\Controllers\CRM\BillingInvoiceSettingsController;
@@ -18,6 +19,9 @@ Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContri
         Route::post('/', [BillingInvoiceController::class, 'store'])->name('store');
         Route::get('/settings', [BillingInvoiceSettingsController::class, 'edit'])->name('settings.edit');
         Route::put('/settings', [BillingInvoiceSettingsController::class, 'update'])->name('settings.update');
+        Route::get('/settings/design', [BillingInvoiceDesignController::class, 'edit'])->name('design.edit');
+        Route::post('/settings/design', [BillingInvoiceDesignController::class, 'update'])->name('design.update');
+        Route::match(['get', 'post'], '/settings/design/preview', [BillingInvoiceDesignController::class, 'preview'])->name('design.preview');
         Route::post('/settings/payment-methods', [BillingManualPaymentMethodController::class, 'store'])->name('settings.methods.store');
         Route::patch('/settings/payment-methods/{method}', [BillingManualPaymentMethodController::class, 'update'])->name('settings.methods.update');
         Route::get('/{invoice}', [BillingInvoiceController::class, 'show'])->middleware(AuditProtectedDataRead::class.':billing_invoice,view')->name('show');
@@ -36,5 +40,7 @@ Route::middleware(['module:billing', 'capability:'.BillingAccessCapabilityContri
     ->group(function (): void {
         Route::get('/', [BillingInvoiceScheduleController::class, 'index'])->middleware(AuditProtectedDataRead::class.':billing_schedule,list')->name('index');
         Route::get('/{schedule}', [BillingInvoiceScheduleController::class, 'show'])->middleware(AuditProtectedDataRead::class.':billing_schedule,view')->name('show');
+        Route::get('/{schedule}/edit', [BillingInvoiceScheduleController::class, 'edit'])->middleware(AuditProtectedDataRead::class.':billing_schedule,view')->name('edit');
+        Route::put('/{schedule}', [BillingInvoiceScheduleController::class, 'revise'])->name('revise');
         Route::patch('/{schedule}', [BillingInvoiceScheduleController::class, 'update'])->name('update');
     });

@@ -7,6 +7,7 @@ use App\Modules\Billing\Models\BillingInvoice;
 use App\Modules\Billing\Models\BillingInvoiceSettings;
 use App\Modules\Billing\Models\BillingManualPaymentMethod;
 use App\Modules\Billing\Services\BillingServiceTemplate;
+use App\Modules\Billing\Services\BillingInvoiceDesign;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ final class BillingInvoiceSettingsController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, BillingInvoiceDesign $design): RedirectResponse
     {
         $data = $request->validate([
             'issuer' => ['required', 'array:name,email,address'],
@@ -32,9 +33,6 @@ final class BillingInvoiceSettingsController extends Controller
             'issuer.email' => ['nullable', 'email', 'max:254'],
             'issuer.address' => ['nullable', 'string', 'max:2000'],
             'terms' => ['nullable', 'string', 'max:4000'],
-            'color' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/D'],
-            'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg', 'max:256', 'dimensions:max_width=1200,max_height=600'],
-            'remove_logo' => ['nullable', 'boolean'],
             'services' => ['nullable', 'array', 'max:100'],
             'services.*' => ['required', 'array:name,description,amount,parameterized'],
             'services.*.name' => ['nullable', 'string', 'max:120'],
@@ -69,51 +67,14 @@ final class BillingInvoiceSettingsController extends Controller
             $services[] = $entry;
         }
 
-        // Decode and re-encode only bounded raster images. Never persist or fetch a logo URL.
-        $logo = null;
-        if ($request->hasFile('logo')) {
-            $bytes = file_get_contents($request->file('logo')->getRealPath());
-            $image = $bytes === false ? false : @imagecreatefromstring($bytes);
-            if ($image === false) {
-                throw ValidationException::withMessages(['logo' => 'Unable to decode this image.']);
-            }
-            imagealphablending($image, false);
-            imagesavealpha($image, true);
-            ob_start();
-            try {
-                $ok = imagepng($image);
-                $png = ob_get_contents();
-            } finally {
-                ob_end_clean();
-                imagedestroy($image);
-            }
-            if (! $ok || ! is_string($png) || strlen($png) > 524288) {
-                throw ValidationException::withMessages(['logo' => 'The processed logo is too large. Use a smaller image.']);
-            }
-            $logo = 'data:image/png;base64,'.base64_encode($png);
-        }
-
-        DB::transaction(function () use ($data, $services, $logo): void {
-            // Atomic first-write initialization; lock the singleton before preserving/replacing its logo.
-            $defaults = BillingInvoiceSettings::current();
-            DB::table($defaults->getTable())->insertOrIgnore([
-                'id' => BillingInvoiceSettings::PROFILE_ID,
-                'issuer' => json_encode($defaults->issuer, JSON_THROW_ON_ERROR),
-                'terms' => $defaults->terms,
-                'due_days' => $defaults->due_days,
-                'branding' => json_encode($defaults->branding, JSON_THROW_ON_ERROR),
-                'services' => json_encode($defaults->services, JSON_THROW_ON_ERROR),
-                'created_at' => now(), 'updated_at' => now(),
-            ]);
-            $settings = BillingInvoiceSettings::query()->lockForUpdate()->findOrFail(BillingInvoiceSettings::PROFILE_ID);
-            $previousLogo = $settings->branding['logo'] ?? null;
+        // Retain compatibility for clients submitting the original branding fields.
+        $branding = $design->validate($request, requireDesign: false);
+        DB::transaction(function () use ($data, $services, $branding, $design): void {
+            $settings = BillingInvoiceSettings::lockCurrent();
             $settings->fill([
                 'issuer' => $data['issuer'],
                 'terms' => $data['terms'] ?? null,
-                'branding' => [
-                    'color' => strtolower($data['color']),
-                    'logo' => $logo ?? (! empty($data['remove_logo']) ? null : $previousLogo),
-                ],
+                'branding' => $design->apply($settings->branding, $branding),
                 'services' => $services,
             ])->save();
         });

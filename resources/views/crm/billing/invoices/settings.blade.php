@@ -18,6 +18,12 @@
                 'parameterized' => in_array($line['parameterized'] ?? null, ['1', 1, true], true) ? '1' : '0',
             ], array_slice($oldServices, 0, 100));
         @endphp
+        <x-ui.card>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div><h2 class="text-lg font-semibold">Invoice design</h2><p class="text-sm text-slate-600">Customize the document layout and preview an actual sample PDF.</p></div>
+                <a href="{{ route('crm.billing.invoices.design.edit') }}" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold">Edit invoice design</a>
+            </div>
+        </x-ui.card>
         <form method="POST" action="{{ route('crm.billing.invoices.settings.update') }}" enctype="multipart/form-data" class="space-y-5">
             @csrf @method('PUT')
             <x-ui.card>
@@ -28,18 +34,6 @@
                     <label class="block">Billing email<x-ui.form.input name="issuer[email]" type="email" class="mt-1 border-slate-300" :value="$oldText('issuer.email', $settings->issuer['email'] ?? '')" maxlength="254" /></label>
                     <label class="block sm:col-span-2">Billing address<x-ui.form.textarea name="issuer[address]" class="mt-1" rows="3" maxlength="2000">{{ $oldText('issuer.address', $settings->issuer['address'] ?? '') }}</x-ui.form.textarea></label>
                     <label class="block sm:col-span-2">Default payment terms<x-ui.form.textarea name="terms" class="mt-1" rows="3" maxlength="4000">{{ $oldText('terms', $settings->terms) }}</x-ui.form.textarea></label>
-                </div>
-            </x-ui.card>
-            <x-ui.card>
-                <h2 class="mb-4 text-lg font-semibold">Invoice branding</h2>
-                <div class="space-y-4">
-                    <label class="block">Accent color<input type="color" name="color" class="mt-1 block h-10 w-20 rounded border border-slate-300 bg-white p-1" value="{{ $oldText('color', $settings->branding['color']) }}" required></label>
-                    @if(!empty($settings->branding['logo']))
-                        <img src="{{ $settings->branding['logo'] }}" alt="Current invoice logo" class="max-h-20 max-w-48 object-contain">
-                        <label class="flex items-center gap-2"><input type="checkbox" name="remove_logo" value="1">Remove logo</label>
-                    @endif
-                    <label class="block">Upload logo<input type="file" name="logo" accept="image/png,image/jpeg" class="mt-1 block w-full rounded-xl border border-slate-300 p-3"></label>
-                    <p class="text-sm text-slate-600">PNG or JPEG, up to 256 KB and 1200 × 600 pixels. Use a small transparent PNG where possible.</p>
                 </div>
             </x-ui.card>
             <x-ui.card>

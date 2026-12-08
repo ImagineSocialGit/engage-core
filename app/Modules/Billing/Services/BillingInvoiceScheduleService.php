@@ -26,7 +26,13 @@ final class BillingInvoiceScheduleService
         if ($schedule->installment_count !== null && $sequence >= $schedule->installment_count) {
             return null;
         }
-        $next = $this->calendar->following($schedule->starts_on->toDateString(), $schedule->recurrence, $date, $sequence);
+        $recurrence = $schedule->recurrence;
+        $next = $this->calendar->following(
+            $recurrence['anchor'] ?? $schedule->starts_on->toDateString(),
+            $recurrence,
+            $date,
+            $sequence - ($recurrence['sequence_offset'] ?? 0),
+        );
         return $schedule->ends_on !== null && $next > $schedule->ends_on->toDateString() ? null : $next;
     }
 
