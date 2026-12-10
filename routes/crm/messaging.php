@@ -5,6 +5,7 @@ use App\Modules\Messaging\Controllers\CRM\CreateReusableMessageTemplateControlle
 use App\Modules\Messaging\Controllers\CRM\DeleteMessageTemplatePresetController;
 use App\Modules\Messaging\Controllers\CRM\ContactDirectMessageController;
 use App\Modules\Messaging\Controllers\CRM\MessageDeliveryIssueController;
+use App\Modules\Messaging\Controllers\CRM\MessageComposerController;
 use App\Modules\Messaging\Controllers\CRM\MessageTemplatePresetController;
 use App\Modules\Messaging\Controllers\CRM\OutboundMessageController;
 use App\Modules\Messaging\Controllers\CRM\BulkOutboundMessageController;
@@ -85,4 +86,15 @@ Route::middleware('module:messaging')
 
         Route::delete('/{messageTemplatePreset}', DeleteMessageTemplatePresetController::class)
             ->name('destroy');
+    });
+
+Route::middleware('module:messaging')
+    ->prefix('messaging/composer')
+    ->name('crm.messaging.composer.')
+    ->group(function () {
+        Route::get('/', [MessageComposerController::class, 'index'])->name('index');
+        Route::post('/', [MessageComposerController::class, 'store'])->name('store');
+        Route::get('/{draft}', [MessageComposerController::class, 'show'])->whereNumber('draft')->name('show');
+        Route::patch('/{draft}', [MessageComposerController::class, 'update'])->whereNumber('draft')->name('update');
+        Route::delete('/{draft}', [MessageComposerController::class, 'destroy'])->whereNumber('draft')->name('destroy');
     });

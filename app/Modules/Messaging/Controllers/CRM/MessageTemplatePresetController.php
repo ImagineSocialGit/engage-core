@@ -15,6 +15,7 @@ use App\Modules\Messaging\Payloads\EmailPayload;
 use App\Modules\Messaging\Payloads\SmsPayload;
 use App\Modules\Messaging\Requests\UpdateMessageTemplateCompositionLayerRequest;
 use App\Modules\Messaging\Requests\UpdateMessageTemplatePresetRequest;
+use App\Modules\Messaging\Services\MessageComposerFlow;
 use App\Modules\Messaging\Services\MessageTemplateCompositionEditorPresenter;
 use App\Modules\Messaging\Services\MessageTemplateDisplayLabelResolver;
 use App\Modules\Messaging\Services\MessageTemplateCatalogCarouselPresenter;
@@ -44,6 +45,7 @@ class MessageTemplatePresetController extends Controller
         MessageTemplateCatalogCarouselPresenter $catalogCarouselPresenter,
         MessageTemplateDisplayLabelResolver $displayLabels,
         MessageMediaLibrary $messageMediaLibrary,
+        MessageComposerFlow $composerFlow,
     ): View {
         $catalogEntries = MessageTemplateCatalogEntry::query()
             ->active()
@@ -121,6 +123,7 @@ class MessageTemplatePresetController extends Controller
             : [];
 
         return view('crm.messaging.message-templates.index', [
+            'composerAvailable' => $composerFlow->options() !== [],
             'presets' => $presets,
             'catalogEntries' => $catalogEntries,
             'catalogGroups' => $catalogGroups,

@@ -4,6 +4,9 @@
 
 Messaging is a reusable capability module.
 
+Guided authoring and the incremental composer cutover are documented in
+[`composer.md`](composer.md).
+
 Operator review of current bounce/suppression problems is documented in
 [`delivery-issue-review.md`](delivery-issue-review.md).
 

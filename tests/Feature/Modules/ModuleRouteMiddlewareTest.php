@@ -25,7 +25,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/webinars')
+            ->get(route('crm.webinar-series.index'))
             ->assertNotFound();
     }
 
@@ -44,7 +44,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/webinars')
+            ->get(route('crm.webinar-series.index'))
             ->assertOk();
     }
 
@@ -56,7 +56,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/message-templates')
+            ->get(route('crm.messaging.message-templates.index'))
             ->assertNotFound();
     }
 
@@ -70,7 +70,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/message-templates')
+            ->get(route('crm.messaging.message-templates.index'))
             ->assertOk();
     }
 
@@ -84,7 +84,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/flow-routes/bindings')
+            ->get(route('crm.flow-routes.bindings.index'))
             ->assertNotFound();
     }
 
@@ -99,7 +99,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/flow-routes/bindings')
+            ->get(route('crm.flow-routes.bindings.index'))
             ->assertOk();
     }
 
@@ -127,7 +127,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/media')
+            ->get(route('crm.media.index'))
             ->assertNotFound();
     }
 
@@ -139,7 +139,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/media')
+            ->get(route('crm.media.index'))
             ->assertOk();
     }
 
@@ -151,7 +151,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/tasks')
+            ->get(route('crm.tasks.index'))
             ->assertNotFound();
     }
 
@@ -165,7 +165,7 @@ class ModuleRouteMiddlewareTest extends TestCase
 
         $this->actingAs($user)
             ->withoutMiddleware(ForceStagingAccess::class)
-            ->get('http://crm.'.config('app.root_domain').'/tasks')
+            ->get(route('crm.tasks.index'))
             ->assertOk();
     }
 

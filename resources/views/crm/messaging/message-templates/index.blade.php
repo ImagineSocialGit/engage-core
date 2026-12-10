@@ -32,13 +32,18 @@
                 </div>
 
                 <div class="space-y-3 lg:min-w-80">
-                    <a
-                        href="{{ route('crm.messaging.message-templates.create') }}"
-                        class="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-slate-950 px-5 text-sm font-extrabold text-white transition hover:bg-slate-800"
-                        data-create-reusable-message-template
-                    >
-                        Create message template
-                    </a>
+                    @if($composerAvailable ?? false)
+                    <form method="POST" action="{{ route('crm.messaging.composer.store') }}">
+                        @csrf
+                        <button type="submit" class="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-slate-950 px-5 text-sm font-extrabold text-white transition hover:bg-slate-800" data-message-composer-start>
+                            Create message
+                        </button>
+                    </form>
+                    @endif
+                    <div class="flex flex-wrap gap-3 text-sm font-semibold text-slate-600">
+                        <a href="{{ route('crm.messaging.composer.index') }}" class="underline">Saved drafts</a>
+                        <a href="{{ route('crm.messaging.message-templates.create') }}" class="underline" data-create-reusable-message-template>Existing editor (media and attachments)</a>
+                    </div>
 
                     <div class="grid gap-2 sm:grid-cols-2">
                         <div class="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -56,7 +61,6 @@
             <section class="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
                 <h2 class="text-xl font-extrabold tracking-tight text-slate-950">No message templates are available yet.</h2>
                 <p class="mt-2 text-sm leading-6 text-slate-600">Create a reusable message for an available business use, or run preset synchronization to install configured lifecycle messages.</p>
-                <a href="{{ route('crm.messaging.message-templates.create') }}" class="mt-5 inline-flex min-h-11 items-center justify-center rounded-full bg-slate-950 px-5 text-sm font-extrabold text-white" data-create-reusable-message-template-empty>Create message template</a>
             </section>
         @else
             <div class="grid gap-6 xl:grid-cols-[minmax(17rem,0.36fr)_minmax(0,1fr)] xl:items-start">
