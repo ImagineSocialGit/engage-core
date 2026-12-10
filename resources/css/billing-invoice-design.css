@@ -1,0 +1,161 @@
+/* Page-local layout. Explicit dimensions deliberately avoid utility-generation
+   and arbitrary-height dependencies for the browser's PDF iframe. */
+.billing-design-workspace {
+    min-width: 0;
+    --billing-design-toolbar-offset: 5.5rem;
+}
+
+.billing-design-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem .75rem;
+    margin-bottom: .75rem;
+    padding: .75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: .75rem;
+    background: #fff;
+    box-shadow: 0 4px 12px rgb(15 23 42 / .07);
+}
+
+.billing-design-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .375rem;
+}
+
+.billing-design-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    padding: .375rem .625rem;
+    border: 1px solid #cbd5e1;
+    border-radius: .5rem;
+    background: #fff;
+    color: #0f172a;
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.billing-design-action:hover { background: #f1f5f9; }
+.billing-design-action:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.billing-design-action--primary { border-color: #0f172a; background: #0f172a; color: #fff; }
+.billing-design-action--primary:hover { background: #334155; }
+
+.billing-design-status {
+    min-width: 0;
+    font-size: .8125rem;
+    color: #475569;
+}
+
+.billing-design-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+}
+
+.billing-design-preview { min-width: 0; }
+
+.billing-design-pdf {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: max(320px, calc(100vh - 10rem));
+    height: max(320px, calc(100dvh - 10rem));
+    border: 1px solid #cbd5e1;
+    border-radius: .75rem;
+    background: #fff;
+}
+
+.billing-design-panel {
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: .875rem;
+    background: #fff;
+    box-shadow: 0 8px 28px rgb(15 23 42 / .12);
+}
+
+.billing-design-panel-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .75rem 1rem;
+    border-bottom: 1px solid #e2e8f0;
+    border-radius: .875rem .875rem 0 0;
+    background: #fff;
+}
+
+.billing-design-panel-body { padding: .75rem 1rem 1rem; font-size: .875rem; }
+.billing-design-section + .billing-design-section { margin-top: .75rem; border-top: 1px solid #e2e8f0; padding-top: .75rem; }
+.billing-design-section > summary { cursor: pointer; font-weight: 600; padding: .25rem 0 .625rem; }
+.billing-design-fields { display: grid; gap: .75rem; }
+.billing-design-fields select, .billing-design-fields textarea, .billing-design-fields input[type=file] {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    margin-top: .25rem;
+    padding: .375rem .5rem;
+    border: 1px solid #cbd5e1;
+    border-radius: .5rem;
+    background: #fff;
+    color: #0f172a;
+}
+.billing-design-fields select { appearance: auto; }
+.billing-design-fields textarea { resize: vertical; }
+.billing-design-fields input[type=color] { display: block; width: 4rem; height: 2rem; margin-top: .25rem; cursor: pointer; }
+.billing-design-fields input[type=checkbox] { accent-color: #0f172a; }
+.billing-design-workspace [hidden] { display: none !important; }
+.billing-design-workspace:not([data-enhanced=true]) [data-design-toggle],
+.billing-design-workspace:not([data-enhanced=true]) [data-design-close] { display: none; }
+
+/* Desktop: floating/sticky card with its own scrolling region. The document gets
+   the remaining width, and recovers the full width when the card is hidden. */
+@media (min-width: 1200px) {
+    .billing-design-workspace:not([data-panel-open=false]) .billing-design-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
+    }
+    .billing-design-panel {
+        grid-column: 2;
+        grid-row: 1;
+        position: sticky;
+        top: var(--billing-design-toolbar-offset);
+        max-height: calc(100vh - var(--billing-design-toolbar-offset) - 1rem);
+        max-height: calc(100dvh - var(--billing-design-toolbar-offset) - 1rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .billing-design-preview { grid-column: 1; grid-row: 1; }
+}
+
+/* Smaller screens: the settings become a hideable floating sheet instead of
+   squeezing the PDF into a narrow column. Without JS the form remains in flow. */
+@media (max-width: 1199px) {
+    .billing-design-workspace[data-enhanced=true] .billing-design-panel {
+        position: fixed;
+        z-index: 40;
+        right: .75rem;
+        bottom: .75rem;
+        width: min(25rem, calc(100% - 1.5rem));
+        max-height: 75vh;
+        max-height: 75dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .billing-design-pdf {
+        height: max(320px, calc(100vh - 12rem));
+        height: max(320px, calc(100dvh - 12rem));
+    }
+}
