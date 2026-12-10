@@ -43,6 +43,12 @@ final class AnnualTouchReusableMessageTemplateAuthoringContributor implements Re
                     ? 'Birthday check-in — SMS'
                     : 'Birthday check-in — Email',
                 order: 200 + $index,
+                showInComposer: true,
+                composerContextLabel: 'Campaigns',
+                composerContextHelp: 'Keep in touch with contacts on birthdays, anniversaries or other recurring dates.',
+                composerPurposeKey: 'annual_greeting',
+                composerPurposeLabel: 'Send a greeting on a recurring date',
+                composerPurposeHelp: 'For birthday greetings, anniversary messages and seasonal wishes. Choose when they go out in your campaign.',
             );
         }
     }

@@ -21,7 +21,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4">
                 <div class="min-w-0">
                     <a href="{{ route('crm.messaging.composer.show', ['draft' => $draft->getKey()]) }}" class="break-words font-semibold text-slate-900 underline">{{ $draft->name ?: 'Untitled message' }}</a>
-                    <p class="text-sm text-slate-600">{{ $contexts[$draft->related_to] ?? 'Context not selected or unavailable' }} · {{ $draft->updated_at->diffForHumans() }}</p>
+                    <p class="text-sm text-slate-600">{{ $draftContextLabels[$draft->related_to] ?? 'Context not selected or unavailable' }} · {{ $draft->updated_at->diffForHumans() }}</p>
                 </div>
                 <a href="{{ route('crm.messaging.composer.show', ['draft' => $draft->getKey()]) }}" class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Continue</a>
             </div>

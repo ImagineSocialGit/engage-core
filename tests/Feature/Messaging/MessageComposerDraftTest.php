@@ -3,6 +3,9 @@
 namespace Tests\Feature\Messaging;
 
 use App\Models\User;
+use App\Modules\Messaging\Actions\CreateReusableMessageTemplateAction;
+use App\Modules\Messaging\Actions\PublishMessageTemplateVersionAction;
+use App\Modules\Messaging\Services\MessageComposerFlow;
 use App\Modules\Messaging\Contracts\ReusableMessageTemplateAuthoringOptionContributor;
 use App\Modules\Messaging\Data\ReusableMessageTemplateAuthoringContext;
 use App\Modules\Messaging\Data\ReusableMessageTemplateAuthoringOption;
@@ -24,7 +27,7 @@ final class MessageComposerDraftTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        config()->set('modules.enabled', ['messaging', 'broadcasts', 'webinars']);
+        config()->set('modules.enabled', ['messaging', 'broadcasts', 'webinars', 'flow_routes']);
         config()->set('messaging.channel_availability.email.surfaces.route_send_message_points', true);
         config()->set('messaging.channel_availability.sms.surfaces.route_send_message_points', true);
         config()->set('messaging.channel_availability.email.runtime_supported', true);
@@ -36,7 +39,7 @@ final class MessageComposerDraftTest extends TestCase
             new class implements ReusableMessageTemplateAuthoringOptionContributor {
                 public function options(): iterable
                 {
-                    foreach ([['broadcasts', 'email'], ['broadcasts', 'sms'], ['webinars', 'email']] as [$module, $channel]) {
+                    foreach ([['broadcasts', 'email'], ['broadcasts', 'sms'], ['webinars', 'email'], ['flow_routes', 'email']] as [$module, $channel]) {
                         yield new ReusableMessageTemplateAuthoringOption(
                             key: "{$module}.test.{$channel}",
                             label: ucfirst($module).' '.strtoupper($channel),
@@ -57,6 +60,12 @@ final class MessageComposerDraftTest extends TestCase
                                 groupLabel: 'Test messages',
                                 usageType: 'test_reuse',
                             ),
+                            showInComposer: $module !== 'flow_routes',
+                            composerContextLabel: $module === 'broadcasts' ? 'General' : ucfirst($module),
+                            composerContextHelp: 'Example use for '.$module,
+                            composerPurposeKey: 'test',
+                            composerPurposeLabel: 'A message for '.$module,
+                            composerPurposeHelp: 'Example purpose.',
                         );
                     }
                 }
@@ -74,12 +83,12 @@ final class MessageComposerDraftTest extends TestCase
 
         $this->get(route('crm.messaging.composer.show', $draft->getKey()))
             ->assertOk()->assertViewHas('panel', 'context');
-        $this->move($draft, 'next', ['related_to' => 'broadcasts']);
+        $this->move($draft, 'next', ['related_to' => 'broadcasts', 'creation_method' => 'new']);
         $this->assertSame('setup', $draft->panel);
         $this->get(route('crm.messaging.composer.show', $draft->getKey()))
             ->assertViewHas('options', fn (array $options): bool => array_column($options, 'key') === ['broadcasts.test.email', 'broadcasts.test.sms']);
 
-        $this->move($draft, 'next', ['authoring_option' => 'broadcasts.test.email']);
+        $this->move($draft, 'next', ['message_purpose' => 'test', 'channel' => 'email']);
         $this->assertSame('content', $draft->panel);
         $this->move($draft, 'save', ['name' => 'Quarterly update', 'body' => 'Partial copy']);
         $this->assertSame('content', $draft->panel);
@@ -94,7 +103,7 @@ final class MessageComposerDraftTest extends TestCase
 
         $this->move($draft, 'back', ['name' => 'Quarterly update', 'body' => 'Copy retained']);
         $this->assertSame('setup', $draft->panel);
-        $this->move($draft, 'next', ['authoring_option' => 'broadcasts.test.email']);
+        $this->move($draft, 'next', ['message_purpose' => 'test', 'channel' => 'email']);
         $this->assertSame('Copy retained', $draft->body);
         $this->move($draft, 'next', ['name' => 'Quarterly update', 'subject' => 'Hello', 'body' => 'New copy']);
         $this->assertSame('review', $draft->panel);
@@ -134,8 +143,8 @@ final class MessageComposerDraftTest extends TestCase
         $this->assertSame('Saved', $draft->fresh()->name);
         $this->move($draft, 'back', ['name' => 'Saved']);
         $this->from(route('crm.messaging.composer.show', $draft->getKey()))
-            ->patch($url, ['revision' => $draft->revision, 'panel' => 'setup', 'intent' => 'next', 'authoring_option' => 'broadcasts.test.email'])
-            ->assertSessionHasErrors('authoring_option');
+            ->patch($url, ['revision' => $draft->revision, 'panel' => 'setup', 'intent' => 'next', 'message_purpose' => 'unregistered', 'channel' => 'email'])
+            ->assertSessionHasErrors('message_purpose');
         $this->assertSame('webinars.test.email', $draft->fresh()->authoring_option);
     }
 
@@ -202,6 +211,123 @@ final class MessageComposerDraftTest extends TestCase
             ->assertSessionHasErrors('message');
         $this->assertSame('review', $draft->fresh()->panel);
         $this->assertFalse(MessageTemplate::query()->where('name', 'Invalid copy')->exists());
+    }
+
+    public function test_standalone_discovery_is_explicit_and_hidden_contexts_still_launch(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $draft = $this->start();
+        $this->get(route('crm.messaging.composer.show', $draft->getKey()))
+            ->assertViewHas('contexts', fn (array $contexts): bool => array_keys($contexts) === ['broadcasts', 'webinars'])
+            ->assertViewHas('contextDetails', fn (array $details): bool => $details['broadcasts']['help'] !== '');
+        $this->from(route('crm.messaging.composer.show', $draft->getKey()))
+            ->patch(route('crm.messaging.composer.update', $draft->getKey()), [
+                'revision' => $draft->revision, 'panel' => 'context', 'intent' => 'next',
+                'related_to' => 'flow_routes', 'creation_method' => 'new',
+            ])->assertSessionHasErrors('related_to');
+        $contextual = $this->start(['use' => 'flow_routes.test.email']);
+        $this->assertSame('content', $contextual->panel);
+        $this->assertSame('flow_routes', $contextual->related_to);
+        $this->get(route('crm.messaging.composer.show', $contextual->getKey()))
+            ->assertViewHas('option', fn ($option): bool => $option->key === 'flow_routes.test.email');
+    }
+
+    public function test_visited_panels_save_changes_and_never_skip_invalidated_choices(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $draft = $this->start();
+        $url = route('crm.messaging.composer.update', $draft->getKey());
+        $this->patch($url, ['revision' => $draft->revision, 'panel' => 'context', 'intent' => 'jump:review'])->assertStatus(422);
+        $this->move($draft, 'next', ['related_to' => 'broadcasts', 'creation_method' => 'new']);
+        $this->get(route('crm.messaging.composer.show', $draft->getKey()))
+            ->assertViewHas('purposes', fn (array $purposes): bool => count($purposes) === 1 && count($purposes['test']['channels']) === 2);
+        $this->move($draft, 'save', ['message_purpose' => 'test']);
+        $this->assertSame('test', $draft->purpose_choice);
+        $this->assertNull($draft->authoring_option);
+        $this->move($draft, 'next', ['message_purpose' => 'test', 'channel' => 'email']);
+        $this->move($draft, 'next', ['name' => 'Ready', 'subject' => 'Hello', 'body' => 'Copy']);
+        $this->move($draft, 'jump:content', []);
+        $this->move($draft, 'jump:setup', ['name' => 'Edited', 'subject' => 'Hello', 'body' => 'Edited copy']);
+        $this->assertSame('Edited copy', $draft->body);
+        $this->move($draft, 'jump:review', ['message_purpose' => 'test', 'channel' => 'sms']);
+        $this->assertSame('content', $draft->panel);
+        $this->assertNotContains('review', $draft->visited_panels);
+        $this->patch($url, ['revision' => $draft->revision, 'panel' => 'content', 'intent' => 'jump:review'])->assertStatus(422);
+        $this->move($draft, 'jump:context', ['name' => 'Edited', 'body' => 'Edited copy']);
+        $this->move($draft, 'next', ['related_to' => 'webinars', 'creation_method' => 'previous']);
+        $this->assertSame('previous', $draft->panel);
+        $this->assertSame(['context', 'previous'], $draft->visited_panels);
+        $this->assertNull($draft->authoring_option);
+        $this->assertSame('Edited copy', $draft->body);
+    }
+
+    public function test_previous_selection_is_contextual_searchable_and_copies_only_compatible_published_content(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $source = $this->createPrevious('Quarterly newsletter', 'broadcasts.test.email', ['subject' => 'Original subject', 'body' => 'Original copy'], $user);
+        $other = $this->createPrevious('Different context', 'webinars.test.email', ['subject' => 'Other', 'body' => 'Other copy'], $user);
+        $advanced = $this->createPrevious('Advanced newsletter', 'broadcasts.test.email', ['subject' => 'Advanced', 'body' => 'Advanced copy', 'cta' => ['label' => 'Open', 'url' => 'https://example.com']], $user);
+        $original = $source->canonicalTemplate;
+        $version = $original->current_version_id;
+        $draft = $this->start();
+        $this->move($draft, 'next', ['related_to' => 'broadcasts', 'creation_method' => 'previous']);
+        $show = route('crm.messaging.composer.show', $draft->getKey());
+        $update = route('crm.messaging.composer.update', $draft->getKey());
+        $this->get($show)->assertOk()->assertViewHas('previousMessages', fn ($messages): bool =>
+            $messages->getCollection()->pluck('name')->contains($source->name)
+            && ! $messages->getCollection()->pluck('name')->contains($other->name)
+            && $messages->getCollection()->firstWhere('name', $advanced->name)['available'] === false);
+        $this->get($show.'?search=Quarterly')->assertOk()->assertViewHas('previousMessages', fn ($messages): bool =>
+            $messages->total() === 1 && $messages->getCollection()->first()['version'] === $version);
+        foreach ([$other->canonicalTemplate->current_version_id, $advanced->canonicalTemplate->current_version_id] as $invalid) {
+            $this->from($show)->patch($update, [
+                'revision' => $draft->revision, 'panel' => 'previous', 'intent' => 'next', 'previous_version' => $invalid,
+            ])->assertSessionHasErrors('previous_version');
+        }
+        $this->move($draft, 'next', ['previous_version' => $version]);
+        $this->assertSame('content', $draft->panel);
+        $this->assertSame('Original subject', $draft->subject);
+        $this->assertSame('Original copy', $draft->body);
+        $this->move($draft, 'back', ['name' => 'Independent message', 'subject' => 'New subject', 'body' => 'Independent copy']);
+        $this->move($draft, 'next', ['previous_version' => $version]);
+        $this->assertSame('Independent copy', $draft->body);
+        $this->move($draft, 'next', ['name' => 'Independent message', 'subject' => 'New subject', 'body' => 'Independent copy']);
+        $this->patch($update, ['revision' => $draft->revision, 'panel' => 'review', 'intent' => 'publish'])->assertRedirect();
+        $this->assertNull($draft->fresh());
+        $this->assertSame($version, $original->fresh()->current_version_id);
+        $this->assertSame(['subject' => 'Original subject', 'body' => 'Original copy'], $original->fresh()->currentPayload());
+        $this->assertSame(['subject' => 'New subject', 'body' => 'Independent copy'], MessageTemplate::query()->where('name', 'Independent message')->sole()->currentPayload());
+    }
+
+    public function test_previous_selection_rejects_superseded_preview_but_retains_an_already_copied_message(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $source = $this->createPrevious('Previous version', 'broadcasts.test.email', ['subject' => 'Original', 'body' => 'Original copy'], $user);
+        $template = $source->canonicalTemplate;
+        $version = $template->current_version_id;
+        $draft = $this->start();
+        $this->move($draft, 'next', ['related_to' => 'broadcasts', 'creation_method' => 'previous']);
+        $this->move($draft, 'next', ['previous_version' => $version]);
+        $this->move($draft, 'back', ['name' => 'Copied draft', 'subject' => 'Original', 'body' => 'Edited copy']);
+        app(PublishMessageTemplateVersionAction::class)->handle($template, ['subject' => 'Updated', 'body' => 'Updated source']);
+        $this->move($draft, 'next', []);
+        $this->assertSame('Edited copy', $draft->body);
+        $new = $this->start();
+        $this->move($new, 'next', ['related_to' => 'broadcasts', 'creation_method' => 'previous']);
+        $this->from(route('crm.messaging.composer.show', $new->getKey()))
+            ->patch(route('crm.messaging.composer.update', $new->getKey()), [
+                'revision' => $new->revision, 'panel' => 'previous', 'intent' => 'next', 'previous_version' => $version,
+            ])->assertSessionHasErrors('previous_version');
+        $this->assertNull($new->fresh()->body);
+    }
+
+    private function createPrevious(string $name, string $key, array $payload, User $user): MessageTemplatePreset
+    {
+        $option = app(MessageComposerFlow::class)->find($key);
+
+        return app(CreateReusableMessageTemplateAction::class)->handle($name, $option->channel, $payload, $option->context, $user);
     }
 
     private function start(array $input = []): MessageComposerDraft

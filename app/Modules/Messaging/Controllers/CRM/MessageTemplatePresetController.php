@@ -123,7 +123,7 @@ class MessageTemplatePresetController extends Controller
             : [];
 
         return view('crm.messaging.message-templates.index', [
-            'composerAvailable' => $composerFlow->options() !== [],
+            'composerAvailable' => $composerFlow->contexts() !== [],
             'presets' => $presets,
             'catalogEntries' => $catalogEntries,
             'catalogGroups' => $catalogGroups,

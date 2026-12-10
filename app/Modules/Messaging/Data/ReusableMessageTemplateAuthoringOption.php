@@ -12,6 +12,13 @@ final readonly class ReusableMessageTemplateAuthoringOption
         public ReusableMessageTemplateAuthoringContext $context,
         public ?string $namePlaceholder = null,
         public int $order = 1000,
+        // Standalone discovery is opt-in; contextual launches remain available.
+        public bool $showInComposer = false,
+        public ?string $composerContextLabel = null,
+        public ?string $composerContextHelp = null,
+        public ?string $composerPurposeKey = null,
+        public ?string $composerPurposeLabel = null,
+        public ?string $composerPurposeHelp = null,
     ) {}
 
     /** @return array<string, mixed> */

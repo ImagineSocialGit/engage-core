@@ -39,6 +39,12 @@ final class WebinarPostEventReusableMessageTemplateAuthoringContributor implemen
                 ),
                 namePlaceholder: 'VA follow-up — '.$label,
                 order: 400 + $index,
+                showInComposer: true,
+                composerContextLabel: 'Webinars',
+                composerContextHelp: 'Follow up with people after a webinar.',
+                composerPurposeKey: 'follow_up',
+                composerPurposeLabel: 'Follow up after a webinar',
+                composerPurposeHelp: 'Thank attendees, share a replay or follow up with people who registered but could not attend. Choose the audience and timing in the webinar settings.',
             );
         }
     }

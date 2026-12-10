@@ -62,6 +62,12 @@ final class BroadcastReusableMessageTemplateAuthoringContributor implements Reus
                     ? 'September client update — SMS'
                     : 'September client update — Email',
                 order: 100 + $index,
+                showInComposer: true,
+                composerContextLabel: 'General',
+                composerContextHelp: 'Share announcements, newsletters and updates with your contacts.',
+                composerPurposeKey: 'contact_update',
+                composerPurposeLabel: 'Share news or an announcement',
+                composerPurposeHelp: 'For newsletters, promotions and other updates you want to send to a group of contacts. Only contacts eligible for marketing messages can receive these.',
             );
         }
     }

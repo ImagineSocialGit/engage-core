@@ -7,6 +7,7 @@ use App\Modules\Messaging\Models\MessageTemplate;
 use App\Modules\Messaging\Models\MessageTemplateCatalogEntry;
 use App\Modules\Messaging\Models\MessageTemplatePreset;
 use App\Modules\Messaging\Support\MessageMediaPayload;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class ReusableMessageTemplateCatalog
@@ -41,6 +42,15 @@ class ReusableMessageTemplateCatalog
             ->all();
     }
 
+    /** Baseline shared by reusable selection and paginated composer discovery. */
+    public function activeQuery(): Builder
+    {
+        return MessageTemplatePreset::query()
+            ->active()
+            ->where('source', CreateReusableMessageTemplateAction::SOURCE)
+            ->whereHas('catalogEntries', fn ($query) => $query->active());
+    }
+
     /**
      * Return operator-authored reusable templates that explicitly support the
      * requested selection context. Lifecycle-owned preset definitions are
@@ -62,10 +72,7 @@ class ReusableMessageTemplateCatalog
         $purpose = $this->nullableString($purpose);
         $selectionContext = $this->nullableString($selectionContext);
 
-        return MessageTemplatePreset::query()
-            ->active()
-            ->where('source', CreateReusableMessageTemplateAction::SOURCE)
-            ->whereHas('catalogEntries', fn ($query) => $query->active())
+        return $this->activeQuery()
             ->when(
                 $channels !== [],
                 fn ($query) => $query->whereIn('channel', $channels),

@@ -5,11 +5,12 @@ namespace App\Modules\Messaging\Services;
 use App\Modules\Messaging\Data\ReusableMessageTemplateAuthoringOption;
 use App\Modules\Messaging\Models\MessageComposerDraft;
 use App\Support\Modules\ModuleManager;
+use LogicException;
 
-/** The first composer flow creates reusable copy, not a delivery or enrollment. */
+/** Reusable authoring only: recipients and delivery timing remain with the consuming surface. */
 final class MessageComposerFlow
 {
-    public const PANELS = ['context', 'setup', 'content', 'review'];
+    public const PANELS = ['context', 'setup', 'previous', 'content', 'review'];
 
     public function __construct(
         private readonly ReusableMessageTemplateAuthoringGuide $guide,
@@ -31,15 +32,24 @@ final class MessageComposerFlow
         ));
     }
 
-    /** @return array<string, string> */
-    public function contexts(): array
+    /** Contextual uses are not automatically standalone business contexts. */
+    public function contexts(?MessageComposerDraft $draft = null): array
+    {
+        return array_map(static fn (array $item): string => $item['label'], $this->contextDetails($draft));
+    }
+
+    public function contextDetails(?MessageComposerDraft $draft = null): array
     {
         $contexts = [];
-
         foreach ($this->options() as $option) {
-            $contexts[$option->context->moduleKey] = $option->context->moduleKey === 'broadcasts'
-                ? 'General'
-                : $option->context->moduleLabel;
+            $key = $option->context->moduleKey;
+            if (! $option->showInComposer && $draft?->related_to !== $key) {
+                continue;
+            }
+            $contexts[$key] ??= [
+                'label' => $option->composerContextLabel ?? $option->context->moduleLabel,
+                'help' => $option->composerContextHelp ?? '',
+            ];
         }
 
         return $contexts;
@@ -51,6 +61,31 @@ final class MessageComposerFlow
         return array_values(array_filter($this->options(), fn (ReusableMessageTemplateAuthoringOption $option): bool =>
             $option->context->moduleKey === $context
         ));
+    }
+
+    public function purposeKey(ReusableMessageTemplateAuthoringOption $option): string
+    {
+        // Old/external contributors without explicit grouping remain individually selectable.
+        return $option->composerPurposeKey ?? $option->key;
+    }
+
+    public function purposes(?string $context): array
+    {
+        $purposes = [];
+        foreach ($this->optionsFor($context) as $option) {
+            $key = $this->purposeKey($option);
+            $purposes[$key] ??= [
+                'label' => $option->composerPurposeLabel ?? $option->label,
+                'help' => $option->composerPurposeHelp ?? $option->description,
+                'channels' => [],
+            ];
+            if (isset($purposes[$key]['channels'][$option->channel])) {
+                throw new LogicException('A composer purpose must identify at most one use per channel within a context.');
+            }
+            $purposes[$key]['channels'][$option->channel] = $option->key;
+        }
+
+        return $purposes;
     }
 
     public function find(?string $key): ?ReusableMessageTemplateAuthoringOption
@@ -71,27 +106,50 @@ final class MessageComposerFlow
         return $option?->context->moduleKey === $draft->related_to ? $option : null;
     }
 
+    public function panels(MessageComposerDraft $draft): array
+    {
+        return ['context', $draft->creation_method === 'previous' ? 'previous' : 'setup', 'content', 'review'];
+    }
+
     public function panel(MessageComposerDraft $draft): string
     {
-        if (! in_array($draft->panel, self::PANELS, true) || $draft->panel === 'context') {
+        $panels = $this->panels($draft);
+        if ($draft->panel === 'context' || ! array_key_exists((string) $draft->related_to, $this->contexts($draft))) {
             return 'context';
         }
-
-        if (! array_key_exists((string) $draft->related_to, $this->contexts())) {
-            return 'context';
+        if (! in_array($draft->panel, $panels, true) || $this->selectedOption($draft) === null
+            || ($draft->creation_method === 'previous' && $draft->source_version_id === null)) {
+            return $panels[1];
         }
-
-        if ($draft->panel === 'setup' || $this->selectedOption($draft) === null) {
-            return 'setup';
+        if ($draft->panel === 'review' && ! $this->contentReady($draft)) {
+            return 'content';
         }
 
         return $draft->panel;
     }
 
-    public function adjacent(string $panel, int $direction): string
+    public function contentReady(MessageComposerDraft $draft): bool
     {
-        $index = array_search($panel, self::PANELS, true);
+        $option = $this->selectedOption($draft);
 
-        return self::PANELS[max(0, min(count(self::PANELS) - 1, $index + $direction))];
+        return $option !== null && trim((string) $draft->name) !== '' && trim((string) $draft->body) !== ''
+            && ($option->channel === 'email' ? trim((string) $draft->subject) !== '' : mb_strlen($draft->body) <= 1600);
+    }
+
+    public function visited(MessageComposerDraft $draft): array
+    {
+        $panels = $this->panels($draft);
+        // Drafts saved before the navigation migration used a linear panel sequence.
+        $visited = $draft->visited_panels ?? array_slice($panels, 0, max(0, (int) array_search($draft->panel, $panels, true)) + 1);
+
+        return array_values(array_intersect($panels, [...$visited, $this->panel($draft)]));
+    }
+
+    public function adjacent(MessageComposerDraft $draft, string $panel, int $direction): string
+    {
+        $panels = $this->panels($draft);
+        $index = array_search($panel, $panels, true);
+
+        return $panels[max(0, min(count($panels) - 1, $index + $direction))];
     }
 }

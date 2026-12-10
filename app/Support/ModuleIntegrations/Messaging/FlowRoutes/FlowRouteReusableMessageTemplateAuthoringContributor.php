@@ -62,6 +62,14 @@ final class FlowRouteReusableMessageTemplateAuthoringContributor implements Reus
                         ? 'Lead nurture follow-up — '.$channelLabel
                         : 'Appointment acknowledgement — '.$channelLabel,
                     order: $order++,
+                    showInComposer: false,
+                    composerContextLabel: 'Routes',
+                    composerContextHelp: 'Write a message to send when the conditions in this route are met.',
+                    composerPurposeKey: $purpose,
+                    composerPurposeLabel: $purpose === 'marketing' ? 'Promote something or share news' : 'Send an update about an existing service',
+                    composerPurposeHelp: $purpose === 'marketing'
+                        ? 'For announcements, offers or invitations. Marketing consent is required.'
+                        : 'For expected service messages, such as a confirmation or update. Do not use this for promotions.',
                 );
             }
         }
