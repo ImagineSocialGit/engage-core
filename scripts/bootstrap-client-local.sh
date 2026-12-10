@@ -5,9 +5,11 @@ set -Eeuo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  ./scripts/bootstrap-client-local.sh client-key
+  ./scripts/bootstrap-client-local.sh client-key [--new-database]
 
 This command is local-development only.
+--new-database requires a fresh client .env, database and database account.
+Never use it to resume an interrupted provisioning attempt.
 
 Canonical local Core hosts:
   ROOT_DOMAIN=engagecore.test
@@ -42,6 +44,7 @@ fail() {
 }
 
 CLIENT_KEY=""
+NEW_DATABASE=false
 WEB_USER="${ENGAGE_CORE_WEB_USER:-www-data}"
 WEB_GROUP="${ENGAGE_CORE_WEB_GROUP:-www-data}"
 
@@ -50,6 +53,10 @@ while (($#)); do
     -h|--help)
       usage
       exit 0
+      ;;
+    --new-database)
+      NEW_DATABASE=true
+      shift
       ;;
     --*)
       fail "Unknown option: $1"
@@ -280,9 +287,26 @@ RUNTIME_STEM="$(
 DERIVED_DB_DATABASE="$(bounded_identifier "${RUNTIME_STEM}_local" 64)"
 DERIVED_DB_USERNAME="$(bounded_identifier "${RUNTIME_STEM}_local" 32)"
 
+if [[ "$NEW_DATABASE" == true ]]; then
+  [[ ! -e "$CLIENT_ENV" && ! -L "$CLIENT_ENV" ]] \
+    || fail "Fresh database creation requires an absent client environment."
+  [[ "$DERIVED_DB_DATABASE" =~ ^[a-z0-9_]+$ && "$DERIVED_DB_USERNAME" =~ ^[a-z0-9_]+$ ]] \
+    || fail "Invalid derived database identity."
+  # The normal bootstrap is a reconciliation operation. Fresh creation must
+  # never adopt an existing schema or change an existing account password.
+  existing="$(sudo mysql --protocol=socket -p --batch --skip-column-names -e \
+    "SELECT (SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='$DERIVED_DB_DATABASE') + (SELECT COUNT(*) FROM mysql.user WHERE User='$DERIVED_DB_USERNAME')")" \
+    || fail "Fresh local database ownership inspection failed."
+  [[ "$existing" == 0 ]] || fail "Fresh database or account already exists; refusing takeover."
+fi
+
 apply_client_config_permissions
 
-touch "$CLIENT_ENV"
+if [[ "$NEW_DATABASE" == true ]]; then
+  (umask 077; set -o noclobber; : > "$CLIENT_ENV") || fail "Client environment appeared during review."
+else
+  touch "$CLIENT_ENV"
+fi
 apply_local_env_permissions
 
 # Atomic environment writes may replace inodes. env_set/env_remove reapply the
@@ -357,6 +381,23 @@ echo
 echo "Provisioning the client-scoped local MySQL database/user through sudo mysql -p."
 echo "The privileged MySQL password is not stored."
 
+if [[ "$NEW_DATABASE" == true ]]; then
+  [[ "$DB_DATABASE" == "$DERIVED_DB_DATABASE" && "$DB_USERNAME" == "$DERIVED_DB_USERNAME" ]] \
+    || fail "Fresh database identity changed."
+  # A database or account that appears after preflight must make CREATE fail,
+  # never turn this into an ALTER of another client's credentials.
+  DB_GRANT_SCOPE="${DB_DATABASE//_/\\_}"
+  if ! sudo mysql --protocol=socket -p --batch --skip-force <<SQL
+CREATE DATABASE \`$DB_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER '$DB_USERNAME'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
+CREATE USER '$DB_USERNAME'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
+GRANT ALL PRIVILEGES ON \`$DB_GRANT_SCOPE\`.* TO '$DB_USERNAME'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON \`$DB_GRANT_SCOPE\`.* TO '$DB_USERNAME'@'localhost';
+SQL
+  then
+    fail "Fresh MySQL provisioning did not complete; inspect retained environment and database state before recovery."
+  fi
+else
 if ! sudo mysql -p <<SQL
 CREATE DATABASE IF NOT EXISTS \`$DB_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$DB_USERNAME'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
@@ -369,6 +410,7 @@ FLUSH PRIVILEGES;
 SQL
 then
   fail "Local MySQL provisioning failed. The client .env was preserved and the existing selected client was not changed."
+fi
 fi
 
 # Build the entire target client runtime before changing the active client.

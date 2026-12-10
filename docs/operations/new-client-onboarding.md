@@ -66,6 +66,14 @@ Use `--skip-local-bootstrap` when intentionally creating and pushing source firs
 ./scripts/bootstrap-client-local.sh holly-hatcher-ef-core
 ```
 
+For Infrastructure-guided Development New, source creation and local install
+are separately approved. After source-only publication and configuration use
+`./scripts/bootstrap-client-local.sh CLIENT --new-database` for a strictly fresh
+local runtime. This mode rejects an existing client environment, database or
+account and never uses account alteration or database adoption. A failed
+attempt can leave newly created resources; inspect them before recovery.
+The existing no-flag reconciliation behavior is unchanged.
+
 **Safety:** `create-client.sh` publishes the GitHub repository before local bootstrap. A later bootstrap failure does not remove the remote/client checkout. Repair the reported issue and rerun the bootstrap; do not create a second remote. Local bootstrap changes the shared development checkout's selected `CLIENT_KEY` and its config cache; it does not leave every client active simultaneously.
 
 ## 2. Select modules and configure the client
