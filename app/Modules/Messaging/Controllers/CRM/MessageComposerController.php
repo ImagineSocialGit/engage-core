@@ -34,7 +34,10 @@ final class MessageComposerController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate(['use' => ['nullable', 'string', 'max:128']]);
+        $data = $request->validate([
+            'use' => ['nullable', 'string', 'max:128', 'prohibits:related_to'],
+            'related_to' => ['nullable', 'string', Rule::in(array_keys($this->flow->contexts()))],
+        ]);
         $key = $data['use'] ?? null;
         $option = $this->flow->find($key);
 
@@ -50,7 +53,7 @@ final class MessageComposerController extends Controller
             'user_id' => $request->user()->getKey(),
             'panel' => $option === null ? 'context' : 'content',
             'revision' => 1,
-            'related_to' => $option?->context->moduleKey,
+            'related_to' => $option?->context->moduleKey ?? ($data['related_to'] ?? null),
             'authoring_option' => $option?->key,
             'creation_method' => 'new',
             'visited_panels' => [$option === null ? 'context' : 'content'],

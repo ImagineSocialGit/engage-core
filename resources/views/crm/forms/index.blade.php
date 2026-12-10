@@ -16,6 +16,7 @@
     module="forms"
 >
     <div class="space-y-6" data-forms-surface>
+        <x-messaging.context-launch context="forms" />
         <section class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             <div class="grid gap-5 p-5 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
                 <div>

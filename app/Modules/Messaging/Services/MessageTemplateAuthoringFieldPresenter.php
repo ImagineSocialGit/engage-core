@@ -13,7 +13,7 @@ class MessageTemplateAuthoringFieldPresenter
     ) {}
 
     /**
-     * Return operator-facing fields for one executable message dispatch context.
+     * Return operator-facing fields for one registered message authoring context.
      * The registry remains the authority; this service only presents its sources.
      *
      * @return array<int, array{

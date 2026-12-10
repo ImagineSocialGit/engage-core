@@ -1,6 +1,7 @@
 <x-layouts.crm title="Billing" heading="Invoices" module="billing">
     <div class="space-y-5">
         <div class="flex flex-wrap justify-end gap-3">
+            <x-messaging.context-launch context="billing" />
             <a href="{{ route('crm.billing.schedules.index') }}" class="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold">Billing schedules</a>
             <a href="{{ route('crm.billing.invoices.settings.edit') }}" class="rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold">Billing settings</a>
             <a href="{{ route('crm.billing.invoices.create') }}" class="rounded-xl bg-slate-900 px-4 py-2 font-semibold text-white">New invoice</a>

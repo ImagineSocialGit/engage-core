@@ -36,12 +36,23 @@ contributing module owns these descriptions. A module may expose contextual
 uses without appearing in the standalone selector (Routes is an example).
 Broadcasts contributes the General context. Campaigns and Webinars contribute
 only the reusable purposes actually supported by their current registered uses.
-Billing, Scheduling, Commerce and Forms are not advertised as standalone
-reusable-message contexts until their respective executable authoring/selection
-contracts exist. The composer does not invent delivery identities for them.
+Billing, Forms, Commerce and Scheduling contribute reusable authoring uses
+through optional module integration bridges. The Donations package contributes
+its own uses when Messaging is enabled. Each use has a distinct catalog group
+and selection context; new transactional copy is authored with Email only,
+except Scheduling, which reuses its existing Email/SMS availability and
+appointment token context. New business contexts expose explicit registered
+contact and business fields, not arbitrary metadata. These contracts authorize
+creation and selection of reusable copy, not a new executable delivery route.
+Business modules must supply the actual recipient, business-record token values,
+consent checks, timing and attachments when delivery integration is implemented.
+No automated delivery, tax receipt generation or invoice attachment is enabled
+by adding these options.
 
 A registered use can be supplied to the POST composer start endpoint to skip
-known setup; existing module launch links are unchanged until capability parity.
+known setup. Billing, Forms, Commerce, Scheduling and Donations also have
+context-prefilled launch buttons: they leave creation method and purpose to the
+operator and do not bind a recipient or business record.
 Reusable copy is not bound to recipients at authoring time, so there is no
 recipient picker in this flow yet. Recipient selection and delivery-enabled
 launch modes require the existing recipient and delivery pathways to be wired

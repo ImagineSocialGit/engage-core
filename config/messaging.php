@@ -46,6 +46,9 @@ return [
                 'route_send_message_points' => true,
                 'scheduling_public_booking' => true,
                 'scheduling_appointments' => true,
+                'billing_invoices' => true,
+                'form_submissions' => true,
+                'commerce_orders' => true,
             ],
 
             'purpose_scopes' => [

@@ -47,6 +47,10 @@ use App\Support\ModuleIntegrations\Reporting\InternalNotifications\InternalNotif
 use App\Support\ModuleIntegrations\Reporting\InternalNotifications\TeamMemberScheduledReportRecipientProvider;
 use App\Modules\Scheduling\Services\BookingEligibilityProviderRegistry;
 use App\Modules\Scheduling\Services\BookingOfferRewardActionHandlerRegistry;
+use App\Support\ModuleIntegrations\Billing\Messaging\BillingReusableMessageAuthoringContributor;
+use App\Support\ModuleIntegrations\Forms\Messaging\FormsReusableMessageAuthoringContributor;
+use App\Support\ModuleIntegrations\Commerce\Messaging\CommerceReusableMessageAuthoringContributor;
+use App\Support\ModuleIntegrations\Scheduling\Messaging\SchedulingReusableMessageAuthoringContributor;
 use App\Support\Modules\ModuleManager;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
@@ -76,6 +80,28 @@ class ModuleIntegrationServiceProvider extends ServiceProvider
                 FlowRouteReusableMessageTemplateAuthoringContributor::class,
                 ReusableMessageTemplateAuthoringOptionContributor::TAG,
             );
+        }
+
+        if ($this->has($enabled, ['billing', 'messaging'])) {
+            $this->app->tag(BillingReusableMessageAuthoringContributor::class, ReusableMessageTemplateAuthoringOptionContributor::TAG);
+            $this->app->tag(BillingReusableMessageAuthoringContributor::class, 'token.context_providers');
+            $this->app->tag(BillingReusableMessageAuthoringContributor::class, 'token.source_providers');
+        }
+
+        if ($this->has($enabled, ['forms', 'messaging'])) {
+            $this->app->tag(FormsReusableMessageAuthoringContributor::class, ReusableMessageTemplateAuthoringOptionContributor::TAG);
+            $this->app->tag(FormsReusableMessageAuthoringContributor::class, 'token.context_providers');
+            $this->app->tag(FormsReusableMessageAuthoringContributor::class, 'token.source_providers');
+        }
+
+        if ($this->has($enabled, ['commerce', 'messaging'])) {
+            $this->app->tag(CommerceReusableMessageAuthoringContributor::class, ReusableMessageTemplateAuthoringOptionContributor::TAG);
+            $this->app->tag(CommerceReusableMessageAuthoringContributor::class, 'token.context_providers');
+            $this->app->tag(CommerceReusableMessageAuthoringContributor::class, 'token.source_providers');
+        }
+
+        if ($this->has($enabled, ['scheduling', 'messaging'])) {
+            $this->app->tag(SchedulingReusableMessageAuthoringContributor::class, ReusableMessageTemplateAuthoringOptionContributor::TAG);
         }
 
         if ($this->has($enabled, ['messaging', 'tasks'])) {

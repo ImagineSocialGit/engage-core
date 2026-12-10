@@ -13,6 +13,7 @@
     @endphp
 
     <div class="space-y-6" data-scheduling-appointment-communications>
+        <x-messaging.context-launch context="scheduling" />
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <a
                 href="{{ route('crm.scheduling.configuration.index') }}"
