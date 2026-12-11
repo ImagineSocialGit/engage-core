@@ -28,6 +28,7 @@ final class EngageInstallCommand extends Command
         {--preset= : Optional preset package key passed to presets:sync}
         {--create-user : Create the first CRM user after successful installation}
         {--no-create-user : Skip the post-install CRM user prompt}
+        {--installation-only : Install schema and presets before managed credential delivery; not operational acceptance}
         {--force : Force the operation to run in production}';
 
     protected $description = 'Install platform schema, selected module schema, presets, setup validation, and optional CRM user onboarding for a client.';
@@ -64,6 +65,7 @@ final class EngageInstallCommand extends Command
         if (! $this->deploymentEnvironmentIsReady(
             resolver: $deploymentPlanResolver,
             operation: 'Installation',
+            installationOnly: (bool) $this->option('installation-only'),
         )) {
             return self::FAILURE;
         }
@@ -143,7 +145,9 @@ final class EngageInstallCommand extends Command
         $this->info('[4/4] Setup validation');
 
         try {
-            $exitCode = $this->call('setup:validate');
+            $exitCode = $this->call('setup:validate', $this->option('installation-only')
+                ? ['--installation' => true]
+                : []);
         } catch (Throwable $exception) {
             $this->error($exception->getMessage());
 
@@ -169,6 +173,9 @@ final class EngageInstallCommand extends Command
 
         $this->newLine();
         $this->info('Engage installation completed successfully.');
+        if ($this->option('installation-only')) {
+            $this->warn('Installation only; complete credential provisioning and full deployment/setup validation before operational acceptance.');
+        }
 
         return self::SUCCESS;
     }

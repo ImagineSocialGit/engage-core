@@ -2,19 +2,31 @@
 
 namespace App\Console\Commands;
 
+use App\Support\Deployment\DeploymentPlanResolver;
 use App\Support\SetupValidation\Data\SetupValidationFinding;
 use App\Support\SetupValidation\SetupValidationManager;
 use Illuminate\Console\Command;
 
 class ValidateSetupCommand extends Command
 {
-    protected $signature = 'setup:validate';
+    protected $signature = 'setup:validate {--installation : Validate installation prerequisites and setup before managed credential delivery}';
 
     protected $description = 'Validate selected setup, module dependencies, registries, and DB-owned runtime readiness without mutating state.';
 
     public function handle(SetupValidationManager $manager): int
     {
-        $result = $manager->validate();
+        if ($this->option('installation')) {
+            $plan = app(DeploymentPlanResolver::class)->resolve();
+            if (! $plan->installationReady()) {
+                $this->error('Installation environment prerequisites are incomplete. Inspect engage:deployment-plan --installation.');
+
+                return self::FAILURE;
+            }
+            $result = $manager->validateInstallation($plan);
+            $this->line('Installation setup validation only; operational readiness is not established.');
+        } else {
+            $result = $manager->validate();
+        }
 
         if ($result->findings() === []) {
             $this->info('Setup validation passed with no findings.');

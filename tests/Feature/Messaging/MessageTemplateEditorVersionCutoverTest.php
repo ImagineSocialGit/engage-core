@@ -68,7 +68,7 @@ class MessageTemplateEditorVersionCutoverTest extends TestCase
             ],
         ];
 
-        $editorUrl = 'http://crm.'.config('app.root_domain').'/message-templates?'.http_build_query([
+        $editorUrl = route('crm.messaging.message-templates.index', [
             'channel' => 'email',
             'purpose' => 'transactional',
             'module' => 'messaging',
@@ -78,7 +78,7 @@ class MessageTemplateEditorVersionCutoverTest extends TestCase
 
         $this->actingAs($user)
             ->patch(
-                'http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(),
+                route('crm.messaging.message-templates.update', $preset),
                 $payload,
             )
             ->assertSessionHasNoErrors()
@@ -105,7 +105,7 @@ class MessageTemplateEditorVersionCutoverTest extends TestCase
 
         $this->actingAs($user)
             ->patch(
-                'http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(),
+                route('crm.messaging.message-templates.update', $preset),
                 $payload,
             )
             ->assertSessionHasNoErrors()
@@ -117,7 +117,7 @@ class MessageTemplateEditorVersionCutoverTest extends TestCase
 
         $this->actingAs($user)
             ->patch(
-                'http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(),
+                route('crm.messaging.message-templates.update', $preset),
                 $payload,
             )
             ->assertSessionHasNoErrors()

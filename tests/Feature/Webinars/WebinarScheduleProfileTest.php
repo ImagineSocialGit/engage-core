@@ -195,7 +195,7 @@ class WebinarScheduleProfileTest extends TestCase
         $series = WebinarSeries::factory()->create();
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/webinar-series/'.$series->getKey().'/schedule-profile', [
+            ->patch(route('crm.webinar-series.schedule-profile.update', $series), [
                 'webinar_schedule_profile_id' => $profile->getKey(),
             ])
             ->assertRedirect(route('crm.webinar-series.show', $series).'#message-plan');

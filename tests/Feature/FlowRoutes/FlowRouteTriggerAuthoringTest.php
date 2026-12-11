@@ -56,7 +56,7 @@ class FlowRouteTriggerAuthoringTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)->post(
-            'http://crm.'.config('app.root_domain').'/flow-routes',
+            route('crm.flow-routes.store'),
             [
                 'name' => 'Birthday follow-up',
                 'trigger_authoring_key' => CampaignAnnualTouchAutomationTriggerAuthoringContributor::KEY,
@@ -64,6 +64,7 @@ class FlowRouteTriggerAuthoringTest extends TestCase
             ],
         );
 
+        $response->assertRedirect();
         $route = FlowRoute::query()->sole();
 
         $response->assertRedirect(route('crm.flow-routes.index', [
@@ -114,11 +115,11 @@ class FlowRouteTriggerAuthoringTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/flow-routes?create=1')
+            ->get(route('crm.flow-routes.index', ['create' => 1]))
             ->assertOk();
 
         $response = $this->actingAs($user)->post(
-            'http://crm.'.config('app.root_domain').'/flow-routes',
+            route('crm.flow-routes.store'),
             [
                 'name' => 'Cold lead hand raiser',
                 'trigger_authoring_key' => InboundReplyAutomationTriggerAuthoringContributor::KEY,
@@ -126,6 +127,7 @@ class FlowRouteTriggerAuthoringTest extends TestCase
             ],
         );
 
+        $response->assertRedirect();
         $route = FlowRoute::query()->sole();
 
         $response->assertRedirect(route('crm.flow-routes.index', [

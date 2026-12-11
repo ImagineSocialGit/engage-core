@@ -32,7 +32,7 @@ class MessageTemplateCompositionEditorTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'payload' => ['message' => 'Custom message'],
             ])
             ->assertRedirect();
@@ -52,7 +52,7 @@ class MessageTemplateCompositionEditorTest extends TestCase
         $this->assertSame('Custom message', $template->currentVersion->payload()['message']);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'payload' => ['message' => 'Base message'],
             ])
             ->assertRedirect();
@@ -211,7 +211,7 @@ class MessageTemplateCompositionEditorTest extends TestCase
         $this->assertSame('pre_approval', $layer->payload['ctas'][1]['tracking_key']);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'payload' => [
                     'subject' => 'Follow up',
                     'body' => 'Choose a next step: {cta}',

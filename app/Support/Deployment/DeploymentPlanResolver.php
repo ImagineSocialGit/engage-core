@@ -110,6 +110,13 @@ final class DeploymentPlanResolver
                     ));
                 }
 
+                if ($requirement->provisionedAfterInstallation
+                    && (! $definition->secret || $definition->scope !== EnvironmentVariableDefinition::SCOPE_CLIENT)) {
+                    throw new InvalidArgumentException(
+                        'Post-installation signing credentials must be client-owned secrets.',
+                    );
+                }
+
                 if ($definition->secret && $requirement->expectedValue !== null) {
                     throw new InvalidArgumentException(
                         "Secret environment key [{$definition->key}] cannot declare an expected value in a deployment plan.",
@@ -305,7 +312,8 @@ final class DeploymentPlanResolver
         $status = match (true) {
             $hasPersistedValue && $mismatched
                 => ResolvedEnvironmentRequirement::STATUS_MISMATCH,
-            $hasPersistedValue && $invalid
+            ($hasPersistedValue && $invalid)
+                || ($requirement->provisionedAfterInstallation && $persisted && ! $hasPersistedValue)
                 => ResolvedEnvironmentRequirement::STATUS_INVALID,
             $requirement->isRequired() && ! $persisted
                 => ResolvedEnvironmentRequirement::STATUS_MISSING,
@@ -393,6 +401,8 @@ final class DeploymentPlanResolver
             EnvironmentRequirement::VALUE_RULE_HTTP_ORIGIN => $this->isHttpOrigin($value),
             EnvironmentRequirement::VALUE_RULE_EMAIL_DOMAIN => $this->isEmailDomain($value),
             EnvironmentRequirement::VALUE_RULE_POSITIVE_INTEGER => $this->isPositiveInteger($value),
+            EnvironmentRequirement::VALUE_RULE_INTERNAL_SIGNING_CREDENTIAL => is_string($value)
+                && preg_match('/\A[A-Za-z0-9_-]{64}\z/D', $value) === 1,
             default => false,
         };
     }

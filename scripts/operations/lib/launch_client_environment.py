@@ -332,6 +332,14 @@ def blocks(requirement: dict[str, Any]) -> bool:
     return requirement.get('requirement') == 'required' and status in {'missing', 'unresolved'}
 
 
+def reject_managed_credential_blockers(plan: dict[str, Any]) -> None:
+    keys = sorted({str(item.get('key', '')) for item in plan_requirements(plan)
+                   if item.get('provisioned_after_installation') is True and blocks(item)})
+    if keys:
+        fail('Managed credentials require the authenticated Infrastructure lifecycle; '
+             'this launcher cannot write or repair: ' + ', '.join(keys))
+
+
 def related_setup_keys(plan: dict[str, Any]) -> set[str]:
     keys: set[str] = set()
     for step in plan.get('setup_steps', []):
@@ -349,6 +357,8 @@ def requirement_path(requirement: dict[str, Any], root_env: Path, client_env: Pa
 
 def prompt_value(requirement: dict[str, Any], current: str | None, optional: bool = False) -> str | None:
     key = str(requirement.get('key', ''))
+    if requirement.get('provisioned_after_installation') is True:
+        fail('Managed credential cannot be collected by this launcher: ' + key)
     secret = bool(requirement.get('secret', False))
     allowed = [str(value) for value in requirement.get('allowed_values', []) if isinstance(value, (str, int, float))]
     expected = requirement.get('expected_value')
@@ -392,6 +402,7 @@ def prompt_value(requirement: dict[str, Any], current: str | None, optional: boo
 
 def resolve_requirements(plan_path: Path, root_env: Path, client_env: Path, mode: str) -> int:
     plan = json.loads(plan_path.read_text())
+    reject_managed_credential_blockers(plan)
     setup_keys = related_setup_keys(plan)
     changed = 0
 
@@ -416,6 +427,7 @@ def resolve_requirements(plan_path: Path, root_env: Path, client_env: Path, mode
 
 def run_setup_steps(plan_path: Path, root_env: Path, client_env: Path, state_path: Path) -> int:
     plan = json.loads(plan_path.read_text())
+    reject_managed_credential_blockers(plan)
     state = load_state(state_path)
     stored_completed = state.get('completed_setup_steps', {})
     if isinstance(stored_completed, dict):

@@ -31,22 +31,62 @@ final class ExternalFormIntakeClientResolver
     public function all(): array
     {
         $clients = [];
+
+        foreach ($this->validatedConfigurations() as $clientId => $settings) {
+            $secret = $this->credentials->resolve($clientId, $settings);
+            if ($secret === null) {
+                throw new InvalidArgumentException('External Forms intake credential is not installed.');
+            }
+            $clients[$clientId] = new ExternalFormIntakeClient(
+                id: $clientId,
+                secret: $secret,
+                source: $settings['source'],
+                provider: $settings['provider'],
+                allowedForms: $settings['allowed_forms'],
+                domains: $settings['domains'],
+            );
+        }
+
+        return $clients;
+    }
+
+    /**
+     * Non-secret metadata only; never creates an authenticating client.
+     * @param list<string> $pendingManagedCredentialKeys
+     * @return array<string, array<string, mixed>>
+     */
+    public function validationConfigurations(array $pendingManagedCredentialKeys): array
+    {
+        $clients = $this->validatedConfigurations();
+        foreach ($clients as $clientId => $settings) {
+            if (! in_array($settings['secret_env_key'], $pendingManagedCredentialKeys, true)
+                && $this->credentials->resolve($clientId, $settings) === null) {
+                throw new InvalidArgumentException('External Forms intake credential is not installed.');
+            }
+        }
+
+        return $clients;
+    }
+
+    private function validatedConfigurations(): array
+    {
+        $clients = [];
         $providers = [];
 
         foreach ($this->configuredClients() as $clientId => $settings) {
-            $client = $this->client($clientId, $settings);
+            $client = $this->configuration($clientId, $settings);
 
-            if (isset($providers[$client->provider])) {
+            if (isset($providers[$client['provider']])) {
                 throw new InvalidArgumentException(sprintf(
                     'External Forms intake clients [%s] and [%s] cannot share provider [%s].',
-                    $providers[$client->provider],
-                    $client->id,
-                    $client->provider,
+                    $providers[$client['provider']],
+                    $clientId,
+                    $client['provider'],
                 ));
             }
 
-            $providers[$client->provider] = $client->id;
-            $clients[$client->id] = $client;
+            $providers[$client['provider']] = $clientId;
+            $clients[$clientId] = $client;
         }
 
         return $clients;
@@ -73,7 +113,7 @@ final class ExternalFormIntakeClientResolver
         return $configured;
     }
 
-    private function client(mixed $clientId, mixed $settings): ExternalFormIntakeClient
+    private function configuration(mixed $clientId, mixed $settings): array
     {
         $clientId = $this->validatedClientId($clientId);
 
@@ -98,10 +138,6 @@ final class ExternalFormIntakeClientResolver
 
         if (! $this->credentials->hasValidBinding($clientId, $settings)) {
             throw new InvalidArgumentException('External Forms intake caller binding is invalid.');
-        }
-        $secret = $this->credentials->resolve($clientId, $settings);
-        if ($secret === null) {
-            throw new InvalidArgumentException('External Forms intake credential is not installed.');
         }
         $source = $this->identity(
             $settings['source'] ?? null,
@@ -139,17 +175,14 @@ final class ExternalFormIntakeClientResolver
             );
         }
 
-        return new ExternalFormIntakeClient(
-            id: $clientId,
-            secret: $secret,
-            source: $source,
-            provider: strtolower($provider),
-            allowedForms: $normalizedForms,
-            domains: $this->domains->normalize(
-                $settings['domains'] ?? [],
-                $clientId,
-            ),
-        );
+        return [
+            'source_platform' => $settings['source_platform'],
+            'secret_env_key' => $settings['secret_env_key'],
+            'source' => $source,
+            'provider' => strtolower($provider),
+            'allowed_forms' => $normalizedForms,
+            'domains' => $this->domains->normalize($settings['domains'] ?? [], $clientId),
+        ];
     }
 
     private function validatedClientId(mixed $clientId): string

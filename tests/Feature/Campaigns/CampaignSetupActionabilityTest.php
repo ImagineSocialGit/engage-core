@@ -49,7 +49,7 @@ class CampaignSetupActionabilityTest extends TestCase
             ->patch(route('crm.campaigns.activate', $campaign), [
                 'return_to' => $returnTo,
             ])
-            ->assertRedirect('http://crm.'.config('app.root_domain').$returnTo);
+            ->assertRedirect(route('crm.campaigns.edit', ['campaign' => $campaign, 'panel' => 'review']));
 
         $this->assertSame(Campaign::STATUS_ACTIVE, $campaign->refresh()->status);
 
@@ -57,7 +57,7 @@ class CampaignSetupActionabilityTest extends TestCase
             ->patch(route('crm.campaigns.deactivate', $campaign), [
                 'return_to' => $returnTo,
             ])
-            ->assertRedirect('http://crm.'.config('app.root_domain').$returnTo);
+            ->assertRedirect(route('crm.campaigns.edit', ['campaign' => $campaign, 'panel' => 'review']));
 
         $this->assertSame(Campaign::STATUS_INACTIVE, $campaign->refresh()->status);
     }

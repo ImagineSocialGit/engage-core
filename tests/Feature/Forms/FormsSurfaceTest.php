@@ -8,11 +8,13 @@ use App\Modules\Forms\Models\FormVersion;
 use App\Support\ModuleIntegrations\Forms\FormSubmissionConsentBridge;
 use App\Support\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\UsesExternalFormsCaller;
 use Tests\TestCase;
 
 class FormsSurfaceTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesExternalFormsCaller;
 
     protected function setUp(): void
     {
@@ -32,26 +34,7 @@ class FormsSurfaceTest extends TestCase
                 'marketing' => 'marketing',
             ],
         ]);
-        config()->set('forms.external_intake', [
-            'enabled' => true,
-            'max_body_bytes' => 262144,
-            'max_timestamp_drift_seconds' => 300,
-            'nonce_ttl_seconds' => 600,
-            'unauthenticated_rate_limit_per_minute' => 120,
-            'client_rate_limit_per_minute' => 60,
-            'clients' => [
-                'engage_sites' => [
-                    'secret' => 'test-external-forms-secret-with-more-than-32-bytes',
-                    'source' => 'engage_sites',
-                    'provider' => 'engage_sites',
-                    'allowed_forms' => ['artist_updates'],
-                    'domains' => [
-                        'example.com',
-                        'updates.example.com',
-                    ],
-                ],
-            ],
-        ]);
+        $this->configureExternalFormsCaller('engage_sites', 'https://example.com', ['artist_updates'], ['example.com', 'updates.example.com']);
 
         $this->app->forgetInstance(FormSubmissionConsentBridge::class);
     }

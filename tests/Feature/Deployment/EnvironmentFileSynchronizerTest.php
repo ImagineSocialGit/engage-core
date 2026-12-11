@@ -129,6 +129,31 @@ class EnvironmentFileSynchronizerTest extends TestCase
         $this->assertSame("APP_KEY=\n", file_get_contents($rootPath));
     }
 
+    public function test_managed_signing_key_is_never_written_as_a_placeholder(): void
+    {
+        $directory = $this->temporaryDirectory();
+        $rootPath = $directory.'/.env';
+        $clientPath = $directory.'/client.env';
+        file_put_contents($rootPath, "APP_ENV=local\n");
+        file_put_contents($clientPath, "ROOT_DOMAIN=example.test\n");
+        $key = \App\Support\Deployment\Credentials\CoreCredentialCallerKey::forCaller('forms.external_intake', 'seo', 'test-seo');
+        $requirement = new ResolvedEnvironmentRequirement(
+            definition: new \App\Support\Environment\Data\EnvironmentVariableDefinition($key, 'client', 'forms', true),
+            requirement: EnvironmentRequirement::managedSigningCredential($key, 'Managed caller secret.'),
+            owner: 'forms',
+            status: ResolvedEnvironmentRequirement::STATUS_MISSING,
+            targetPath: $clientPath,
+            persisted: false,
+        );
+        $plan = new DeploymentPlan('local', 'example-client', ['core', 'forms'], [$requirement], [], ['forms']);
+        $sync = new EnvironmentFileSynchronizer($this->repository($rootPath, $clientPath));
+        $this->assertSame([], $sync->writeMissingRequiredKeys($plan));
+        $this->assertSame("ROOT_DOMAIN=example.test\n", file_get_contents($clientPath));
+        $this->assertSame("APP_ENV=local\n", file_get_contents($rootPath));
+        $this->assertTrue($plan->installationReady());
+        $this->assertFalse($plan->ready());
+    }
+
     private function resolved(
         string $key,
         string $requirement,

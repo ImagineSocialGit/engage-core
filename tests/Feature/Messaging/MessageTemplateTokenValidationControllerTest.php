@@ -58,9 +58,9 @@ class MessageTemplateTokenValidationControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $response = $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/message-templates')
+            ->from(route('crm.messaging.message-templates.index'))
             ->patch(
-                'http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(),
+                route('crm.messaging.message-templates.update', $preset),
                 [
                     'name' => 'Webinar Confirmation',
                     'description' => null,
@@ -125,9 +125,9 @@ class MessageTemplateTokenValidationControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $response = $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/message-templates')
+            ->from(route('crm.messaging.message-templates.index'))
             ->patch(
-                'http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(),
+                route('crm.messaging.message-templates.update', $preset),
                 [
                     'name' => 'Webinar Confirmation',
                     'description' => null,

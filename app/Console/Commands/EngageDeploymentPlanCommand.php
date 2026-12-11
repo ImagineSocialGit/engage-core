@@ -10,13 +10,16 @@ use Illuminate\Console\Command;
 final class EngageDeploymentPlanCommand extends Command
 {
     protected $signature = 'engage:deployment-plan
-        {--json : Emit the resolved deployment plan as JSON}';
+        {--json : Emit the resolved deployment plan as JSON}
+        {--installation : Evaluate installation prerequisites rather than final readiness}';
 
     protected $description = 'Resolve the committed client/module deployment requirements without mutating runtime state.';
 
     public function handle(DeploymentPlanResolver $resolver): int
     {
         $plan = $resolver->resolve();
+        $installation = (bool) $this->option('installation');
+        $ready = $installation ? $plan->installationReady() : $plan->ready();
 
         if ((bool) $this->option('json')) {
             $this->line((string) json_encode(
@@ -27,7 +30,7 @@ final class EngageDeploymentPlanCommand extends Command
                     | JSON_THROW_ON_ERROR,
             ));
 
-            return $plan->ready() ? self::SUCCESS : self::FAILURE;
+            return $ready ? self::SUCCESS : self::FAILURE;
         }
 
         $this->info('Engage Core deployment plan');
@@ -106,9 +109,18 @@ final class EngageDeploymentPlanCommand extends Command
             $this->line('Use [engage:deployment-plan --json] for the structured instructions, environment inputs, and verification checklist.');
         }
 
-        $blocking = $plan->blockingEnvironmentRequirements();
+        $blocking = $installation
+            ? $plan->blockingInstallationRequirements()
+            : $plan->blockingEnvironmentRequirements();
 
-        if (! $plan->ready()) {
+        if ($installation && $plan->pendingManagedCredentialKeys() !== []) {
+            $this->warn('Managed credentials pending; final readiness is false.');
+            foreach ($plan->pendingManagedCredentialKeys() as $key) {
+                $this->line('  - '.$key);
+            }
+        }
+
+        if (! $ready) {
             $this->newLine();
             $this->error('Deployment requirements are incomplete.');
 
@@ -166,7 +178,7 @@ final class EngageDeploymentPlanCommand extends Command
         }
 
         $this->newLine();
-        $this->info('Deployment environment requirements are satisfied.');
+        $this->info($installation ? 'Installation environment prerequisites are satisfied.' : 'Deployment environment requirements are satisfied.');
 
         return self::SUCCESS;
     }

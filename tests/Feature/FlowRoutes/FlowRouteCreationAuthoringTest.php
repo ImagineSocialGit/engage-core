@@ -30,11 +30,11 @@ class FlowRouteCreationAuthoringTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/flow-routes?create=1&status=past_client')
+            ->get(route('crm.flow-routes.index', ['create' => 1, 'status' => 'past_client']))
             ->assertOk();
 
         $response = $this->actingAs($user)->post(
-            'http://crm.'.config('app.root_domain').'/flow-routes',
+            route('crm.flow-routes.store'),
             [
                 'name' => 'Past Client Follow-Up',
                 'description' => 'Keep in touch after closing.',
@@ -74,8 +74,8 @@ class FlowRouteCreationAuthoringTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/flow-routes?create=1')
-            ->post('http://crm.'.config('app.root_domain').'/flow-routes', [
+            ->from(route('crm.flow-routes.index', ['create' => 1]))
+            ->post(route('crm.flow-routes.store'), [
                 'name' => 'Invalid Route',
                 'contact_status_id' => $status->getKey(),
             ])

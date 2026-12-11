@@ -13,13 +13,13 @@ use App\Modules\Forms\Services\FormSchemaNormalizer;
 use App\Modules\Forms\Services\HostedFormLayoutResolver;
 use App\Modules\Forms\Services\PublishedFormResolver;
 use App\Support\ModuleIntegrations\Forms\FormSubmissionConsentBridge;
-use App\Support\SetupValidation\Contracts\SetupValidationContributor;
+use App\Support\SetupValidation\Contracts\InstallationSetupValidationContributor;
 use App\Support\SetupValidation\Data\SetupValidationFinding;
 use DomainException;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
-final class FormsSetupValidationContributor implements SetupValidationContributor
+final class FormsSetupValidationContributor implements InstallationSetupValidationContributor
 {
     private const MODULE = 'forms';
     private const SOURCE = 'forms.runtime';
@@ -38,7 +38,17 @@ final class FormsSetupValidationContributor implements SetupValidationContributo
 
     public function findings(): iterable
     {
-        yield from $this->externalIntakeFindings();
+        yield from $this->validate([]);
+    }
+
+    public function installationFindings(array $pendingManagedCredentialKeys): iterable
+    {
+        yield from $this->validate($pendingManagedCredentialKeys);
+    }
+
+    private function validate(array $pendingManagedCredentialKeys): iterable
+    {
+        yield from $this->externalIntakeFindings($pendingManagedCredentialKeys);
 
         if (! Schema::hasTable('form_definitions')
             || ! Schema::hasTable('form_versions')
@@ -189,7 +199,7 @@ final class FormsSetupValidationContributor implements SetupValidationContributo
     /**
      * @return iterable<SetupValidationFinding>
      */
-    private function externalIntakeFindings(): iterable
+    private function externalIntakeFindings(array $pendingManagedCredentialKeys): iterable
     {
         $enabled = config('forms.external_intake.enabled', false);
 
@@ -246,7 +256,7 @@ final class FormsSetupValidationContributor implements SetupValidationContributo
         }
 
         try {
-            $clients = $this->externalClients->all();
+            $clients = $this->externalClients->validationConfigurations($pendingManagedCredentialKeys);
         } catch (InvalidArgumentException $exception) {
             yield $this->error(
                 code: 'forms.external_intake.client_config_invalid',
@@ -263,8 +273,8 @@ final class FormsSetupValidationContributor implements SetupValidationContributo
             return;
         }
 
-        foreach ($clients as $client) {
-            foreach ($client->allowedForms as $formKey) {
+        foreach ($clients as $clientId => $client) {
+            foreach ($client['allowed_forms'] as $formKey) {
                 try {
                     $this->publishedForms->require(
                         key: $formKey,
@@ -273,10 +283,10 @@ final class FormsSetupValidationContributor implements SetupValidationContributo
                 } catch (DomainException $exception) {
                     yield $this->error(
                         code: 'forms.external_intake.allowed_form_unavailable',
-                        message: "External Forms intake client [{$client->id}] requires unavailable public form [{$formKey}].",
-                        path: "forms.external_intake.clients.{$client->id}.allowed_forms",
+                        message: "External Forms intake client [{$clientId}] requires unavailable public form [{$formKey}].",
+                        path: "forms.external_intake.clients.{$clientId}.allowed_forms",
                         context: [
-                            'client_id' => $client->id,
+                            'client_id' => $clientId,
                             'form_key' => $formKey,
                         ],
                     );

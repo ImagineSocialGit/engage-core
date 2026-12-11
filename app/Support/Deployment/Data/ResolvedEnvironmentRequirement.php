@@ -39,6 +39,18 @@ final readonly class ResolvedEnvironmentRequirement
             ], true);
     }
 
+    public function pendingManagedCredential(): bool
+    {
+        return $this->requirement->provisionedAfterInstallation
+            && $this->status === self::STATUS_MISSING
+            && ! $this->persisted;
+    }
+
+    public function blocksInstallation(): bool
+    {
+        return $this->blocksDeployment() && ! $this->pendingManagedCredential();
+    }
+
     /** @return array<string, mixed> */
     public function toArray(): array
     {
@@ -49,6 +61,7 @@ final readonly class ResolvedEnvironmentRequirement
             'secret' => $this->definition->secret,
             'requirement' => $this->requirement->requirement,
             'reason' => $this->requirement->reason,
+            'provisioned_after_installation' => $this->requirement->provisionedAfterInstallation,
             'status' => $this->status,
             'allowed_values' => $this->requirement->allowedValues,
             'expected_value' => $this->definition->secret

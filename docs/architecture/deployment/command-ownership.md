@@ -43,7 +43,7 @@ does not mutate environment files or infrastructure
 ### `engage:environment:sync --write-missing`
 
 ```text
-adds missing required variable names only
+adds missing operator-owned required variable names only; never managed signing placeholders
 does not invent values
 does not overwrite existing values
 does not delete values
@@ -70,6 +70,8 @@ Owns these stages:
 5. setup validation
 6. optional interactive CRM-user creation after successful installation
 ```
+
+`--installation-only` explicitly runs the installation boundary before managed credential delivery. It uses `setup:validate --installation`; full readiness is still required before functional acceptance/activation. See [the deployment plan contract](deployment-orchestrator-contract.md#installation-before-managed-signing-credential-delivery). Without the flag, installation and refresh retain strict final environment preflight.
 
 `--no-create-user` is the non-interactive/controlled-rebuild choice when the environment-owned CRM user is created separately.
 

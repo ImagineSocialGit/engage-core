@@ -400,10 +400,6 @@ NGINX;
             $launcher,
         );
         $this->assertStringContainsString(
-            'Root/client environment loading contract passed before Laravel bootstrap.',
-            $launcher,
-        );
-        $this->assertStringContainsString(
             'The certificate served locally for',
             $launcher,
         );
@@ -420,6 +416,46 @@ NGINX;
         $this->assertStringContainsString('audit_result BREAKING horizon.process', $auditRegion);
         $this->assertStringContainsString('audit_result BREAKING scheduler.cron', $auditRegion);
         $this->assertStringContainsString('audit_result BREAKING http.crm', $auditRegion);
+    }
+
+    public function test_audit_uses_the_bootstrapped_runtime_inspector_and_reports_its_outcome(): void
+    {
+        $harness = <<<'BASH'
+set -Eeuo pipefail
+source "$1"
+APP_PATH="$2"
+AUDIT_APP_COMMANDS_AVAILABLE="$3"
+AUDIT_APP_BOOTSTRAP_READY=unknown
+AUDIT_CHECKOUT_ACTIVE=true
+PHP_BIN=fixture_php
+fixture_status="$4"
+fixture_php() {
+    [[ "$PWD" == "$APP_PATH" && "$#" == 2 \
+        && "$1" == scripts/inspect-client-runtime.php && "$2" == --check ]] || return 97
+    printf 'inspector-invoked\n' >&3
+    return "$fixture_status"
+}
+audit_result() {
+    printf '%s\t%s\n' "$1" "$2"
+}
+exec 3>&1
+audit_client_environment_contract
+printf 'ready=%s\n' "$AUDIT_APP_BOOTSTRAP_READY"
+BASH;
+
+        foreach ([
+            ['true', '0', "inspector-invoked\nPASS\tenv.client_contract\nready=true\n"],
+            ['true', '2', "inspector-invoked\nBREAKING\tenv.root_parse\nready=false\n"],
+            ['true', '1', "inspector-invoked\nBREAKING\tenv.client_contract\nready=false\n"],
+        ] as [$available, $status, $expected]) {
+            $process = new Process([
+                'bash', '-c', $harness, 'runtime-audit-fixture',
+                base_path('scripts/operations/lib/launch_audit.sh'),
+                base_path(), $available, $status,
+            ]);
+            $process->mustRun();
+            $this->assertSame($expected, $process->getOutput());
+        }
     }
 
     public function test_module_status_audit_reports_pre_ledger_enabled_schema_breaks_without_disabled_scope_noise(): void

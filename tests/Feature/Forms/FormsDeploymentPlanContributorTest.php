@@ -112,6 +112,7 @@ class FormsDeploymentPlanContributorTest extends TestCase
         $contributor = app(FormsDeploymentPlanContributor::class);
         $requirements = $this->requirements();
         $this->assertSame(EnvironmentRequirement::REQUIRED, $requirements[$key]->requirement);
+        $this->assertTrue($requirements[$key]->provisionedAfterInstallation);
         $this->assertSame('forms', iterator_to_array($contributor->environmentDefinitions())[0]->owner);
         $this->assertSame(EnvironmentRequirement::DEFAULTED, $requirements['FORMS_EXTERNAL_INTAKE_MAX_BODY_BYTES']->requirement);
         $this->assertArrayNotHasKey('FORMS_EXTERNAL_INTAKE_CLIENT_SECRET', $requirements);

@@ -76,7 +76,7 @@ class FlowRouteBindingControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/flow-routes/bindings')
+            ->get(route('crm.flow-routes.bindings.index'))
             ->assertOk();
     }
 
@@ -117,7 +117,7 @@ class FlowRouteBindingControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/flow-routes/bindings', [
+            ->patch(route('crm.flow-routes.bindings.update'), [
                 'trigger_type' => FlowRoute::TRIGGER_CONTACT_STATUS,
                 'trigger_key' => $status->key,
                 'flow_route_id' => $newRoute->getKey(),
@@ -172,7 +172,7 @@ class FlowRouteBindingControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/flow-routes/bindings', [
+            ->patch(route('crm.flow-routes.bindings.update'), [
                 'trigger_type' => FlowRoute::TRIGGER_AUTOMATION_EVENT,
                 'trigger_key' => 'webinar.attended',
                 'flow_route_ids' => [

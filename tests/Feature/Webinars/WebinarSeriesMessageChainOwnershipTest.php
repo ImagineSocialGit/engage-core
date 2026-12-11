@@ -181,18 +181,16 @@ class WebinarSeriesMessageChainOwnershipTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').route(
+            ->get(route(
                 'crm.webinar-series.message-chains.show',
                 $series,
-                false,
             ))
             ->assertOk();
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').route(
+            ->patch(route(
                 'crm.webinar-series.message-chains.variants.update',
                 [$series, $sharedVariant],
-                false,
             ), [
                 '_editing_message_id' => 'variant:'.$sharedVariant->getKey(),
                 'payload' => [
@@ -235,10 +233,9 @@ class WebinarSeriesMessageChainOwnershipTest extends TestCase
         );
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').route(
+            ->get(route(
                 'crm.webinar-series.message-chains.show',
                 $series,
-                false,
             ))
             ->assertOk();
     }
@@ -297,10 +294,9 @@ class WebinarSeriesMessageChainOwnershipTest extends TestCase
         $this->withoutExceptionHandling();
         
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').route(
+            ->patch(route(
                 'crm.webinar-series.message-chains.variants.update',
                 [$series, $sharedVariant],
-                false,
             ), [
                 'return_surface' => 'series_detail',
                 'payload' => [
@@ -333,10 +329,9 @@ class WebinarSeriesMessageChainOwnershipTest extends TestCase
         );
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').route(
+            ->patch(route(
                 'crm.webinar-series.message-chains.variants.update',
                 [$series, $seriesVariant],
-                false,
             ), [
                 'payload' => [
                     'subject' => 'Media removed',

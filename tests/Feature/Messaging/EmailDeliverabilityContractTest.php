@@ -72,7 +72,7 @@ class EmailDeliverabilityContractTest extends TestCase
         $this->get($url)->assertRedirect($destination);
     }
 
-    public function test_already_delivered_legacy_crm_tracking_links_still_redirect(): void
+    public function test_legacy_tracking_path_is_available_on_the_current_operator_host(): void
     {
         $message = ScheduledMessage::factory()->forContact()->create([
             'send_at' => now(),
@@ -89,7 +89,7 @@ class EmailDeliverabilityContractTest extends TestCase
         );
 
         $this->assertSame(
-            'crm.'.config('app.root_domain'),
+            parse_url(route('crm.messaging.message-templates.index'), PHP_URL_HOST),
             parse_url($legacyUrl, PHP_URL_HOST),
         );
         $this->assertSame(

@@ -10,40 +10,24 @@ use App\Modules\Forms\Validation\FormsSetupValidationContributor;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Tests\Support\UsesExternalFormsCaller;
 use Tests\TestCase;
 
 class FormSubmissionVerificationTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesExternalFormsCaller;
 
     private const CLIENT_ID = 'engage_sites';
-
-    private const SECRET = 'test-external-forms-secret-with-more-than-32-bytes';
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        Cache::flush();
         Carbon::setTestNow('2026-08-20T20:00:00+00:00');
-
+        Cache::flush();
         config()->set('modules.enabled', ['forms']);
-        config()->set('forms.external_intake', [
-            'enabled' => true,
-            'max_body_bytes' => 262144,
-            'max_timestamp_drift_seconds' => 300,
-            'nonce_ttl_seconds' => 600,
-            'unauthenticated_rate_limit_per_minute' => 120,
-            'client_rate_limit_per_minute' => 60,
-            'clients' => [
-                self::CLIENT_ID => [
-                    'secret' => self::SECRET,
-                    'source' => 'engage_sites',
-                    'provider' => 'engage_sites',
-                    'allowed_forms' => ['artist_updates'],
-                ],
-            ],
-        ]);
+        $this->configureExternalFormsCaller(self::CLIENT_ID, 'https://artist.example.com', ['artist_updates']);
     }
 
     protected function tearDown(): void

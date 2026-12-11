@@ -58,7 +58,7 @@ After reviewing the plan:
   --modules billing
 ```
 
-The command checks GitHub authentication, creates a **private** remote repository, commits and pushes the generated client config, and by default calls `bootstrap-client-local.sh`. That bootstrap selects the client in the **development** root `.env`, provisions an isolated local MySQL database/user via an interactive `sudo mysql -p`, runs `engage:install`, and verifies CLI/PHP-FPM runtime identity. It does **not** deploy to staging or production. The machine must have the required sudo and MySQL permissions before starting.
+The command checks GitHub authentication, creates a **private** remote repository, commits and pushes the generated client config, and by default calls `bootstrap-client-local.sh`. That bootstrap selects the client in the **development** root `.env`, provisions an isolated local MySQL database/user via an interactive `sudo mysql -p`, runs `engage:install --installation-only`, and verifies CLI/PHP-FPM runtime identity. Final deployment-plan and setup validation, managed credential delivery if applicable, and functional acceptance remain separate. It does **not** deploy to staging or production. The machine must have the required sudo and MySQL permissions before starting.
 
 Use `--skip-local-bootstrap` when intentionally creating and pushing source first (e.g. to compose new Composer packages before installing the runtime). Resume later with:
 

@@ -56,10 +56,9 @@ class ReportingExternalMeasurementImportTest extends TestCase
     {
         Storage::fake('local');
         $user = User::factory()->create();
-        $host = 'http://crm.'.config('app.root_domain');
 
         $preview = $this->actingAs($user)->post(
-            $host.'/reporting/imports/preview',
+            route('crm.reporting.imports.preview'),
             [
                 'csv' => UploadedFile::fake()->createWithContent('meta.csv', $this->metaCsv(oneRow: true)),
                 'account_timezone' => 'Central Time',
@@ -82,7 +81,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         $this->assertIsString($token);
 
         $this->actingAs($user)->post(
-            $host.'/reporting/imports',
+            route('crm.reporting.imports.store'),
             [
                 'import_token' => $token,
                 'account_timezone' => 'Central Time',
@@ -103,7 +102,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         $this->assertSame('not_delivering', $stored->meta['delivery_status']);
 
         $secondPreview = $this->actingAs($user)->post(
-            $host.'/reporting/imports/preview',
+            route('crm.reporting.imports.preview'),
             [
                 'csv' => UploadedFile::fake()->createWithContent('meta-again.csv', $this->metaCsv(oneRow: true)),
                 'account_timezone' => 'Central Time',
@@ -111,7 +110,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         );
 
         $this->actingAs($user)->post(
-            $host.'/reporting/imports',
+            route('crm.reporting.imports.store'),
             [
                 'import_token' => $secondPreview->viewData('importToken'),
                 'account_timezone' => 'Central Time',
@@ -125,10 +124,9 @@ class ReportingExternalMeasurementImportTest extends TestCase
     {
         Storage::fake('local');
         $user = User::factory()->create();
-        $host = 'http://crm.'.config('app.root_domain');
 
         $firstPreview = $this->actingAs($user)->post(
-            $host.'/reporting/imports/preview',
+            route('crm.reporting.imports.preview'),
             [
                 'csv' => UploadedFile::fake()->createWithContent('meta-a.csv', $this->metaCsv(oneRow: true)),
                 'account_timezone' => 'Central Time',
@@ -136,7 +134,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         );
 
         $this->actingAs($user)->post(
-            $host.'/reporting/imports',
+            route('crm.reporting.imports.store'),
             [
                 'import_token' => $firstPreview->viewData('importToken'),
                 'account_timezone' => 'Central Time',
@@ -146,7 +144,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         $differentSnapshot = str_replace(',59.04,', ',60.04,', $this->metaCsv(oneRow: true));
 
         $secondPreview = $this->actingAs($user)->post(
-            $host.'/reporting/imports/preview',
+            route('crm.reporting.imports.preview'),
             [
                 'csv' => UploadedFile::fake()->createWithContent('meta-b.csv', $differentSnapshot),
                 'account_timezone' => 'Central Time',
@@ -154,7 +152,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         );
 
         $this->actingAs($user)->post(
-            $host.'/reporting/imports',
+            route('crm.reporting.imports.store'),
             [
                 'import_token' => $secondPreview->viewData('importToken'),
                 'account_timezone' => 'Central Time',
@@ -193,7 +191,7 @@ class ReportingExternalMeasurementImportTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/reporting/imports/create')
+            ->get(route('crm.reporting.imports.create'))
             ->assertNotFound();
     }
 

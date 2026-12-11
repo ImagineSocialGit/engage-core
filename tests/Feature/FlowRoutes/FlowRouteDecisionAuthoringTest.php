@@ -40,7 +40,7 @@ class FlowRouteDecisionAuthoringTest extends TestCase
         $capability = $this->capability();
 
         $this->actingAs($user)
-            ->post('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points', [
+            ->post(route('crm.flow-routes.points.store', $route), [
                 'capability_id' => $capability->getKey(),
                 'name' => 'Should this contact be handled as engaged?',
                 'decision_fact' => 'contact_status',

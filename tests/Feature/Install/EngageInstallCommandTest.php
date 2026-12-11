@@ -3,6 +3,8 @@
 namespace Tests\Feature\Install;
 
 use App\Models\User;
+use App\Modules\Forms\Providers\FormsModuleServiceProvider;
+use App\Support\Deployment\DeploymentPlanResolver;
 use App\Support\Modules\Migrations\ModuleInstallation;
 use App\Support\Modules\Migrations\ModuleMigrationRegistry;
 use App\Support\SetupValidation\Contributors\ModuleMigrationsSetupValidationContributor;
@@ -51,6 +53,82 @@ class EngageInstallCommandTest extends TestCase
         $this->assertStringContainsString('php artisan engage:deployment-plan', $output);
         $this->assertFalse(Schema::hasTable('migrations'));
         $this->assertFalse(Schema::hasTable('module_installations'));
+        $this->assertSame(1, Artisan::call('engage:install', [
+            '--modules' => 'tasks', '--no-create-user' => true, '--installation-only' => true,
+        ]));
+        $this->assertFalse(Schema::hasTable('migrations'));
+    }
+
+    public function test_installation_only_allows_pending_managed_caller_but_not_final_readiness(): void
+    {
+        config()->set('modules.enabled', ['forms']);
+        // The test application has already booted its default modules. Activate
+        // the real Forms provider before configuring its selected caller fixture.
+        $this->app->register(FormsModuleServiceProvider::class);
+        config()->set('client.preset', 'managed_caller_test');
+        config()->set('presets.packages.managed_caller_test', [
+            'name' => 'Managed caller test',
+            'groups' => ['contact_statuses' => ['default'], 'forms' => ['managed_caller_test']],
+        ]);
+        config()->set('presets.modules.forms.forms', [
+            'groups' => ['managed_caller_test' => ['fixture_inquiry']],
+            'definitions' => ['fixture_inquiry' => [
+                'key' => 'fixture_inquiry', 'name' => 'Fixture inquiry',
+                'category' => \App\Modules\Forms\Models\FormDefinition::CATEGORY_INTAKE,
+                'is_public' => true,
+                'schema' => ['sections' => [[
+                    'key' => 'contact', 'label' => 'Contact',
+                    'fields' => [['key' => 'email', 'label' => 'Email', 'type' => 'email', 'required' => true]],
+                ]]],
+                'rules' => [], 'layout' => [], 'settings' => ['submit_action' => 'create_submission'], 'meta' => [],
+            ]],
+        ]);
+        $this->app->forgetInstance(\App\Support\Presets\PresetContributionRegistry::class);
+        $this->app->forgetInstance(\App\Support\Presets\PresetCompositionResolver::class);
+        $key = \App\Support\Deployment\Credentials\CoreCredentialCallerKey::forCaller('forms.external_intake', 'seo', 'test-seo');
+        config()->set('forms.external_intake.enabled', true);
+        config()->set('forms.external_intake.clients', [
+            'test-seo' => [
+                'source_platform' => 'seo', 'source_origin' => 'http://test-seo.test',
+                'secret_env_key' => $key, 'source' => 'test-seo', 'provider' => 'test-seo',
+                'allowed_forms' => ['fixture_inquiry'], 'domains' => ['test-seo.test'],
+            ],
+        ]);
+        $this->useSyntheticDeploymentEnvironment(clientOverrides: ['FORMS_EXTERNAL_INTAKE_ENABLED' => 'true']);
+        $this->app->instance(SetupValidationManager::class, new SetupValidationManager([
+            app(ModuleMigrationsSetupValidationContributor::class),
+            app(\App\Modules\Forms\Validation\FormsSetupValidationContributor::class),
+        ]));
+        $plan = app(DeploymentPlanResolver::class)->resolve();
+        $this->assertContains($key, $plan->pendingManagedCredentialKeys());
+        $this->assertTrue($plan->installationReady());
+        $this->assertFalse($plan->ready());
+        $options = ['--no-create-user' => true];
+        $this->assertSame(1, Artisan::call('engage:install', $options), Artisan::output());
+        $this->assertFalse(Schema::hasTable('migrations'));
+        $this->useSyntheticDeploymentEnvironment(clientOverrides: ['FORMS_EXTERNAL_INTAKE_ENABLED' => 'true', $key => '']);
+        $this->assertSame(1, Artisan::call('engage:install', $options + ['--installation-only' => true]));
+        $this->assertFalse(Schema::hasTable('migrations'));
+        $this->useSyntheticDeploymentEnvironment(clientOverrides: ['FORMS_EXTERNAL_INTAKE_ENABLED' => 'true']);
+        $this->assertSame(0, Artisan::call('engage:install', $options + ['--installation-only' => true]), Artisan::output());
+        $form = app(\App\Modules\Forms\Services\PublishedFormResolver::class)->require('fixture_inquiry', publicOnly: true);
+        $this->assertNotNull($form);
+        $this->assertSame(1, Artisan::call('engage:deployment-plan'));
+        $this->assertSame(1, Artisan::call('setup:validate'));
+        $this->assertSame(0, Artisan::call('engage:deployment-plan', ['--installation' => true]));
+        $this->assertSame(0, Artisan::call('setup:validate', ['--installation' => true]));
+        // Pending credentials cannot suppress a missing published Form.
+        config()->set('forms.external_intake.clients.test-seo.allowed_forms', ['missing_form']);
+        $this->assertSame(1, Artisan::call('setup:validate', ['--installation' => true]));
+        $this->assertStringContainsString('forms.external_intake.allowed_form_unavailable', Artisan::output());
+        config()->set('forms.external_intake.clients.test-seo.allowed_forms', ['fixture_inquiry']);
+        $this->useSyntheticDeploymentEnvironment(clientOverrides: ['FORMS_EXTERNAL_INTAKE_ENABLED' => 'true', $key => str_repeat('K', 64)]);
+        $this->app->instance(SetupValidationManager::class, new SetupValidationManager([
+            app(ModuleMigrationsSetupValidationContributor::class),
+            app(\App\Modules\Forms\Validation\FormsSetupValidationContributor::class),
+        ]));
+        $this->assertSame(0, Artisan::call('engage:deployment-plan'));
+        $this->assertSame(0, Artisan::call('setup:validate'));
     }
 
     public function test_install_builds_platform_and_selected_scheduling_schema_without_location_then_runs_final_stages(): void

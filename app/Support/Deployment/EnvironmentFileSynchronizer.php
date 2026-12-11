@@ -15,7 +15,8 @@ final class EnvironmentFileSynchronizer
     ) {}
 
     /**
-     * Add only missing required variable names. Existing keys and values are
+     * Add only missing operator-owned required variable names. Managed credentials
+     * are written exclusively by their provisioning lifecycle. Existing keys and values are
      * never changed, and unused keys are never removed automatically.
      *
      * @return array<int, array{key:string,path:string}>
@@ -33,6 +34,7 @@ final class EnvironmentFileSynchronizer
         foreach ($plan->environmentRequirements as $resolved) {
             if (! $resolved instanceof ResolvedEnvironmentRequirement
                 || ! $resolved->requirement->isRequired()
+                || $resolved->requirement->provisionedAfterInstallation
             ) {
                 continue;
             }

@@ -12,11 +12,13 @@ use App\Modules\Forms\Providers\FormsModuleServiceProvider;
 use App\Support\AutomationTriggers\AutomationTriggerAuthoringRegistry;
 use App\Support\ModuleIntegrations\Forms\Contracts\FormSubmissionAutomationWorkspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\UsesExternalFormsCaller;
 use Tests\TestCase;
 
 class FormAfterSubmissionAutomationWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesExternalFormsCaller;
 
     protected function setUp(): void
     {
@@ -30,23 +32,7 @@ class FormAfterSubmissionAutomationWorkspaceTest extends TestCase
             'messaging',
             'campaigns',
         ]);
-        config()->set('forms.external_intake', [
-            'enabled' => true,
-            'max_body_bytes' => 262144,
-            'max_timestamp_drift_seconds' => 300,
-            'nonce_ttl_seconds' => 600,
-            'unauthenticated_rate_limit_per_minute' => 120,
-            'client_rate_limit_per_minute' => 60,
-            'clients' => [
-                'engage_sites' => [
-                    'secret' => 'test-external-forms-secret-with-more-than-32-bytes',
-                    'source' => 'engage_sites',
-                    'provider' => 'engage_sites',
-                    'allowed_forms' => ['artist_updates'],
-                    'domains' => ['example.com'],
-                ],
-            ],
-        ]);
+        $this->configureExternalFormsCaller('engage_sites', 'https://example.com', ['artist_updates'], ['example.com']);
 
         $this->app->register(FormsModuleServiceProvider::class, true);
         $this->app->forgetInstance(AutomationTriggerAuthoringRegistry::class);

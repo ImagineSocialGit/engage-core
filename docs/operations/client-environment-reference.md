@@ -39,7 +39,7 @@ until an override is intentionally needed.
 
 The updated `.env.example` follows this rule for fallback-based variables.
 
-`.env.example` and `docs/config-templates/client-environment.example` are **catalogs, not runtime install templates**: do not copy every example key into a live `.env`. `engage:environment:sync --write-missing` adds only missing required names to their catalog-owned root or client file; it must not overwrite supplied values, invent credentials, or remove unused keys. The deployment plan determines which keys are required for the selected environment and enabled capabilities.
+`.env.example` and `docs/config-templates/client-environment.example` are **catalogs, not runtime install templates**: do not copy every example key into a live `.env`. `engage:environment:sync --write-missing` adds only missing operator-owned required names to their catalog-owned root or client file; managed signing credentials must be delivered through the authenticated credential lifecycle, never through placeholder creation; it must not overwrite supplied values, invent credentials, or remove unused keys. The deployment plan determines which keys are required for the selected environment and enabled capabilities.
 
 `EnvironmentVariableCatalog` owns legal key scope and secret classification. `ClientEnvironmentLoader` rejects unsupported or root-owned keys in the selected-client file and clears legal client-owned values before loading the current selected client's values so a previously selected client cannot leak into a subsequent selection.
 

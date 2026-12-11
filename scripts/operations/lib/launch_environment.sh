@@ -49,18 +49,8 @@ validate_client_env_contract() {
     note "Client environment ownership contract"
     (
         cd "$APP_PATH"
-        "$PHP_BIN" -r '
-require __DIR__."/vendor/autoload.php";
-Dotenv\Dotenv::createImmutable(__DIR__)->safeLoad();
-try {
-    (new App\Support\Clients\ClientEnvironmentLoader())->load(__DIR__);
-    echo "CLIENT ENV OK\n";
-} catch (Throwable $e) {
-    fwrite(STDERR, get_class($e).": ".$e->getMessage().PHP_EOL);
-    exit(1);
-}
-'
-    ) || fail "Selected-client .env violates ClientEnvironmentLoader."
+        "$PHP_BIN" scripts/inspect-client-runtime.php --check
+    ) || fail "Selected-client runtime environment contract failed."
 }
 
 configure_staging_access() {

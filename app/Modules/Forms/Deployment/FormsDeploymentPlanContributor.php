@@ -95,7 +95,7 @@ final class FormsDeploymentPlanContributor implements DeploymentEnvironmentDefin
         }
 
         foreach ($this->activeCallerSecretKeys() as $key) {
-            yield EnvironmentRequirement::required(
+            yield EnvironmentRequirement::managedSigningCredential(
                 $key,
                 'An approved external Forms caller requires its own selected-client signing credential.',
             );

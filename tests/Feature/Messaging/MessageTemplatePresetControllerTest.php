@@ -52,7 +52,7 @@ class MessageTemplatePresetControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'name' => 'Updated Confirmation',
                 'description' => 'Updated helper copy.',
                 'payload' => [
@@ -143,7 +143,7 @@ class MessageTemplatePresetControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'name' => 'Reminder Text',
                 'description' => null,
                 'payload' => [
@@ -190,8 +190,8 @@ class MessageTemplatePresetControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/message-templates?preset='.$preset->getKey())
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->from(route('crm.messaging.message-templates.index', ['preset' => $preset->getKey()]))
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'name' => 'Broken Email',
                 'description' => null,
                 'payload' => [
@@ -255,11 +255,11 @@ class MessageTemplatePresetControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/message-templates?preset='.$preset->getKey())
+            ->get(route('crm.messaging.message-templates.index', ['preset' => $preset->getKey()]))
             ->assertOk();
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 'name' => 'Replay Follow-Up',
                 'description' => null,
                 'payload' => [

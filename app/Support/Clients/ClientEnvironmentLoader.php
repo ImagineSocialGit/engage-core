@@ -87,7 +87,7 @@ final class ClientEnvironmentLoader
         sort($rejected);
 
         if ($rejected !== []) {
-            throw new RuntimeException(sprintf(
+            throw new ClientEnvironmentOwnershipException(sprintf(
                 'Client environment [%s] contains root-owned or unsupported key(s): %s.',
                 $environmentPath,
                 implode(', ', $rejected),

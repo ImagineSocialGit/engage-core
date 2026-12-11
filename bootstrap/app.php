@@ -10,6 +10,7 @@ use App\Support\Routing\CoreApplicationHost;
 use App\Support\Clients\ClientPackageManifestLoader;
 use App\Support\Clients\ClientPackageRuntime;
 use App\Support\Runtime\ExternalRootEnvironment;
+use Dotenv\Dotenv;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -162,6 +163,16 @@ $app->afterLoadingEnvironment(function () use ($app): void {
         return;
     }
 
+    // Laravel skips root environment loading when configuration is cached.
+    // Selected-client package and dynamic ownership discovery still needs the
+    // approved root selection in that runtime, before providers register.
+    if ($app->configurationIsCached()) {
+        Dotenv::create(Env::getRepository(), $app->environmentPath(), $app->environmentFile())->safeLoad();
+        if (Env::get('APP_ENV') === 'testing') {
+            return;
+        }
+    }
+
     ClientPackageRuntime::replace(
         (new ClientPackageManifestLoader())->load($app->basePath()),
     );
@@ -178,6 +189,12 @@ $app->afterLoadingEnvironment(function () use ($app): void {
 // including cached runtimes, and happens before any provider boot method.
 $app->booting(function () use ($app): void {
     if (! $app->environment('testing')) {
+        if ($app->configurationIsCached()
+            && (Env::get('CLIENT_KEY') ?? 'default') !== config('client.key')
+        ) {
+            throw new RuntimeException('Cached configuration does not match the selected client.');
+        }
+
         (new ClientEnvironmentLoader())->load($app->basePath());
     }
 });

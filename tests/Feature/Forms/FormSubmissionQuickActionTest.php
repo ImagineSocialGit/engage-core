@@ -24,34 +24,20 @@ use App\Support\AutomationTriggers\AutomationTriggerAuthoringRegistry;
 use App\Support\ModuleIntegrations\Forms\Contracts\FormSubmissionAutomationWorkspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\UsesExternalFormsCaller;
 use Tests\TestCase;
 
 class FormSubmissionQuickActionTest extends TestCase
 {
     use RefreshDatabase;
+    use UsesExternalFormsCaller;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         config()->set('modules.enabled', ['forms', 'workflow', 'flow_routes']);
-        config()->set('forms.external_intake', [
-            'enabled' => true,
-            'max_body_bytes' => 262144,
-            'max_timestamp_drift_seconds' => 300,
-            'nonce_ttl_seconds' => 600,
-            'unauthenticated_rate_limit_per_minute' => 120,
-            'client_rate_limit_per_minute' => 60,
-            'clients' => [
-                'engage_sites' => [
-                    'secret' => 'test-external-forms-secret-with-more-than-32-bytes',
-                    'source' => 'engage_sites',
-                    'provider' => 'engage_sites',
-                    'allowed_forms' => ['event_signup'],
-                    'domains' => ['example.com'],
-                ],
-            ],
-        ]);
+        $this->configureExternalFormsCaller('engage_sites', 'https://example.com', ['event_signup'], ['example.com']);
         $this->app->register(FormsModuleServiceProvider::class, true);
         $this->app->forgetInstance(AutomationTriggerAuthoringRegistry::class);
         $this->app->forgetInstance(FormSubmissionAutomationWorkspace::class);

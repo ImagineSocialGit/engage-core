@@ -48,12 +48,12 @@ class CampaignMessageTemplateControllerTest extends TestCase
                 'message_type' => $preset->message_type,
             ]);
 
-        $returnTo = '/campaigns/message-templates?campaign='.$campaign->getKey();
+        $returnTo = route('crm.campaigns.message-templates.index', ['campaign' => $campaign->getKey()], false);
 
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/message-templates/'.$preset->getKey(), [
+            ->patch(route('crm.messaging.message-templates.update', $preset), [
                 '_editing_message_id' => 'preset:'.$preset->getKey(),
                 'return_to' => $returnTo,
                 'payload' => [
@@ -61,7 +61,7 @@ class CampaignMessageTemplateControllerTest extends TestCase
                     'body' => 'Updated Campaign body.',
                 ],
             ])
-            ->assertRedirect('http://crm.'.config('app.root_domain').$returnTo);
+            ->assertRedirect(route('crm.campaigns.message-templates.index', ['campaign' => $campaign->getKey()]));
 
         $template = MessageTemplate::query()
             ->where('key', $preset->key)
@@ -102,7 +102,7 @@ class CampaignMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/campaigns/message-templates/steps/'.$step->getKey(), [
+            ->patch(route('crm.campaigns.message-templates.update', $step), [
                 'campaign_step_variant_id' => $emailVariant->getKey(),
                 'message_template_preset_id' => $newPreset->getKey(),
             ])
@@ -187,8 +187,8 @@ class CampaignMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/campaigns/message-templates?campaign='.$campaign->getKey().'&step='.$step->getKey())
-            ->patch('http://crm.'.config('app.root_domain').'/campaigns/message-templates/steps/'.$step->getKey(), [
+            ->from(route('crm.campaigns.message-templates.index', ['campaign' => $campaign->getKey(), 'step' => $step->getKey()]))
+            ->patch(route('crm.campaigns.message-templates.update', $step), [
                 'campaign_step_variant_id' => $emailVariant->getKey(),
                 'message_template_preset_id' => $wrongPreset->getKey(),
             ])
@@ -253,7 +253,7 @@ class CampaignMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/campaigns/message-templates/'.$campaign->getKey().'/deactivate')
+            ->patch(route('crm.campaigns.message-templates.deactivate', $campaign))
             ->assertRedirect(route('crm.campaigns.message-templates.index', [
                 'campaign' => $campaign->getKey(),
             ]));
@@ -263,7 +263,7 @@ class CampaignMessageTemplateControllerTest extends TestCase
         $this->assertSame(ScheduledMessage::STATUS_SKIPPED, $message->refresh()->status);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/campaigns/message-templates/'.$campaign->getKey().'/activate')
+            ->patch(route('crm.campaigns.message-templates.activate', $campaign))
             ->assertRedirect(route('crm.campaigns.message-templates.index', [
                 'campaign' => $campaign->getKey(),
             ]));

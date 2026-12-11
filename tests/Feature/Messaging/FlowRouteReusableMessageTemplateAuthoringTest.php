@@ -28,7 +28,7 @@ class FlowRouteReusableMessageTemplateAuthoringTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $response = $this->actingAs($user)->postJson(
-            'http://crm.'.config('app.root_domain').'/message-templates/reusable/flow-route',
+            route('crm.messaging.message-templates.flow-route.store'),
             [
                 'channel' => 'email',
                 'purpose' => 'marketing',
@@ -69,7 +69,7 @@ class FlowRouteReusableMessageTemplateAuthoringTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)->postJson(
-            'http://crm.'.config('app.root_domain').'/message-templates/reusable/flow-route',
+            route('crm.messaging.message-templates.flow-route.store'),
             [
                 'channel' => 'email',
                 'purpose' => 'marketing',

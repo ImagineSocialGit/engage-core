@@ -488,31 +488,14 @@ audit_client_environment_contract() {
     set +e
     output="$(
         cd "$APP_PATH" &&
-        "$PHP_BIN" -r '
-require __DIR__."/vendor/autoload.php";
-
-try {
-    Dotenv\Dotenv::createImmutable(__DIR__)->safeLoad();
-} catch (Throwable $e) {
-    fwrite(STDERR, "ROOT_ENV_PARSE_ERROR: ".get_class($e).PHP_EOL);
-    exit(2);
-}
-
-try {
-    (new App\Support\Clients\ClientEnvironmentLoader())->load(__DIR__);
-    echo "CLIENT ENV OK\n";
-} catch (Throwable $e) {
-    fwrite(STDERR, get_class($e).": ".$e->getMessage().PHP_EOL);
-    exit(1);
-}
-' 2>&1
+        "$PHP_BIN" scripts/inspect-client-runtime.php --check 2>&1
     )"
     status=$?
     set -e
 
     if [[ "$status" -eq 0 ]]; then
         AUDIT_APP_BOOTSTRAP_READY="true"
-        audit_result PASS env.client_contract "Root/client environment loading contract passed before Laravel bootstrap."
+        audit_result PASS env.client_contract "Root/client environment ownership and selected runtime identity passed after Laravel bootstrap."
         return
     fi
 
@@ -524,7 +507,7 @@ try {
             "Root .env could not be parsed safely. Error details are suppressed because environment values may be sensitive."
     else
         audit_runtime_violation env.client_contract \
-            "Selected-client environment violates the bootstrap-safe ownership contract: ${output:-[no diagnostic output]}"
+            "Selected-client runtime environment contract failed: ${output:-[no diagnostic output]}"
     fi
 }
 

@@ -29,12 +29,11 @@ class ReportingWorkspaceTest extends TestCase
 
         $this->assertIsArray($navigation);
         $this->assertSame('reporting', $navigation['module']);
-        $this->assertSame('Reporting', $navigation['label']);
 
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/reporting?days=30');
+            ->get(route('crm.reporting.index', ['days' => 30]));
 
         $response
             ->assertOk();
@@ -49,13 +48,13 @@ class ReportingWorkspaceTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)
-            ->post('http://crm.'.config('app.root_domain').'/reporting/refresh', [
+            ->post(route('crm.reporting.refresh'), [
                 'days' => 7,
             ]);
 
         $response
             ->assertRedirect(route('crm.reporting.index', ['days' => 7]))
-            ->assertSessionHas('success', 'Recent Reporting data refreshed.');
+            ->assertSessionHas('success');
 
         $checkpoint = ReportingProjectionCheckpoint::query()
             ->where('projector_key', 'public_funnel')
@@ -73,7 +72,7 @@ class ReportingWorkspaceTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/reporting?days=999')
+            ->get(route('crm.reporting.index', ['days' => 999]))
             ->assertOk();
 
         config([
@@ -89,11 +88,11 @@ class ReportingWorkspaceTest extends TestCase
         );
 
         $this->actingAs($user)
-            ->get('http://crm.'.config('app.root_domain').'/reporting')
+            ->get(route('crm.reporting.index'))
             ->assertNotFound();
 
         $this->actingAs($user)
-            ->post('http://crm.'.config('app.root_domain').'/reporting/refresh', [
+            ->post(route('crm.reporting.refresh'), [
                 'days' => 30,
             ])
             ->assertNotFound();

@@ -157,6 +157,50 @@ final class DynamicEnvironmentDefinitionContributorTest extends TestCase
         $this->resolve([$contributor], []);
     }
 
+    public function test_managed_credential_is_pending_only_when_absent_and_never_waives_integrity(): void
+    {
+        $contributor = $this->contributor('donations', [$this->definition(self::KEY)], [
+            EnvironmentRequirement::managedSigningCredential(self::KEY, 'Managed caller signing material.'),
+        ]);
+        $this->register($contributor);
+
+        foreach ([
+            [[], true, false, 'missing', [self::KEY]],
+            [['client' => [self::KEY => '']], false, false, 'invalid', []],
+            [['client' => [self::KEY => 'malformed']], false, false, 'invalid', []],
+            [['client' => [self::KEY => str_repeat('a', 64)]], true, true, 'ready', []],
+            [['root' => [self::KEY => str_repeat('a', 64)]], false, false, 'missing', [self::KEY]],
+        ] as [$values, $install, $ready, $status, $pending]) {
+            $plan = $this->resolve([$contributor], $values);
+            $report = $plan->toArray();
+            $this->assertSame($install, $plan->installationReady());
+            $this->assertSame($ready, $plan->ready());
+            $this->assertSame($install, $report['installation_ready']);
+            $this->assertSame($ready, $report['ready']);
+            $this->assertSame($pending, $report['pending_managed_credentials']);
+            $this->assertSame($status, $report['environment_requirements'][0]['status']);
+            $this->assertTrue($report['environment_requirements'][0]['provisioned_after_installation']);
+            $this->assertStringNotContainsString(str_repeat('a', 64), json_encode($report, JSON_THROW_ON_ERROR));
+        }
+    }
+
+    public function test_managed_requirements_cannot_defer_nonsecret_or_root_owned_values(): void
+    {
+        foreach ([['client', false], ['root', true]] as [$scope, $secret]) {
+            $key = self::KEY.strtoupper($scope);
+            $contributor = $this->contributor('donations', [
+                new EnvironmentVariableDefinition($key, $scope, 'donations', $secret),
+            ], [EnvironmentRequirement::managedSigningCredential($key, 'Invalid ownership.')]);
+            $this->register($contributor, 'test.dynamic.'.$scope);
+            try {
+                $this->resolve([$contributor], []);
+                $this->fail('Invalid managed credential ownership was accepted.');
+            } catch (InvalidArgumentException $exception) {
+                $this->assertStringContainsString('client-owned secrets', $exception->getMessage());
+            }
+        }
+    }
+
     private function definition(string $key): EnvironmentVariableDefinition
     {
         return new EnvironmentVariableDefinition($key, 'client', 'donations', true);

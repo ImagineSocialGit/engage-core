@@ -41,7 +41,7 @@ class FlowRouteEditorControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->post('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points', [
+            ->post(route('crm.flow-routes.points.store', $route), [
                 'capability_id' => $capability->getKey(),
                 'name' => 'Wait two days',
                 'wait_mode' => 'duration',
@@ -88,7 +88,7 @@ class FlowRouteEditorControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points/'.$first->getKey().'/move-down')
+            ->patch(route('crm.flow-routes.points.move-down', [$route, $first]))
             ->assertRedirect(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]));
 
         $ordered = $route->activeFlowRoutePoints()->orderBy('sort_order')->get();
@@ -122,7 +122,7 @@ class FlowRouteEditorControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points/order', [
+            ->patch(route('crm.flow-routes.points.order', $route), [
                 'point_ids' => [
                     $third->getKey(),
                     $first->getKey(),
@@ -161,7 +161,7 @@ class FlowRouteEditorControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->delete('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points/'.$first->getKey())
+            ->delete(route('crm.flow-routes.points.destroy', [$route, $first]))
             ->assertRedirect(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]));
 
         $first->refresh();
@@ -201,7 +201,7 @@ class FlowRouteEditorControllerTest extends TestCase
 
         $this->actingAs($user)
             ->from(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]))
-            ->delete('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points/'.$task->getKey())
+            ->delete(route('crm.flow-routes.points.destroy', [$route, $task]))
             ->assertRedirect(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]))
             ->assertSessionHasErrors('point_order');
 
@@ -233,7 +233,7 @@ class FlowRouteEditorControllerTest extends TestCase
 
         $this->actingAs($user)
             ->from(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]))
-            ->patch('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points/order', [
+            ->patch(route('crm.flow-routes.points.order', $route), [
                 'point_ids' => [
                     $changeStatus->getKey(),
                     $task->getKey(),
@@ -283,7 +283,7 @@ class FlowRouteEditorControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->post('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points', [
+            ->post(route('crm.flow-routes.points.store', $route), [
                 'capability_id' => $capability->getKey(),
                 'task_template_key' => $template->key,
             ])
@@ -316,7 +316,7 @@ class FlowRouteEditorControllerTest extends TestCase
 
         $this->actingAs($user)
             ->from(route('crm.flow-routes.index', ['edit_route' => $route->getKey()]))
-            ->post('http://crm.'.config('app.root_domain').'/flow-routes/'.$route->getKey().'/points', [
+            ->post(route('crm.flow-routes.points.store', $route), [
                 'capability_id' => $capability->getKey(),
                 'title' => 'This stale inline input must not be accepted',
             ])

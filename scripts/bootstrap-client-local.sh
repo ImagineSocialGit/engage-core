@@ -19,7 +19,7 @@ Canonical local Core hosts:
 The command never creates, deletes, commits, pushes, or edits a GitHub repository.
 It creates/reconciles ignored local runtime state for an already-created client,
 provisions a client-scoped local MySQL database/user, safely selects the client in
-the root local .env, runs the normal install path, and verifies the effective
+the root local .env, runs the normal installation-only path, and verifies the effective
 runtime under both the developer process and the local PHP-FPM/web user before
 returning success. Local root/client runtime .env files are normalized to mode 0640 and assigned to the
 authorized PHP-FPM group; neither group-write nor world-read is allowed.
@@ -215,24 +215,7 @@ assert_local_env_readability() {
 
 
 web_environment_context() {
-  sudo -u "$WEB_USER" php -r '
-require __DIR__."/vendor/autoload.php";
-
-Dotenv\Dotenv::createImmutable(__DIR__)->safeLoad();
-(new App\Support\Clients\ClientEnvironmentLoader())->load(__DIR__);
-
-foreach ([
-    "CLIENT_KEY",
-    "ROOT_DOMAIN",
-    "APP_URL",
-    "CRM_APP_URL",
-    "DB_DATABASE",
-    "DB_USERNAME",
-] as $key) {
-    $value = $_ENV[$key] ?? getenv($key) ?: "";
-    fwrite(STDOUT, "__".$key."__=".$value.PHP_EOL);
-}
-'
+  sudo -u "$WEB_USER" php "$ROOT_DIR/scripts/inspect-client-runtime.php" --context
 }
 
 assert_web_application_boot() {
@@ -439,15 +422,7 @@ RESOLVED_APP_ENV="$(
   || fail "Laravel no longer resolves APP_ENV=local after selecting [$CLIENT_KEY]; got [$RESOLVED_APP_ENV]."
 
 developer_runtime_context() {
-  php artisan tinker --execute='
-$connection = trim((string) config("database.default"));
-fwrite(STDOUT, "__CLIENT_KEY__=" . trim((string) config("client.key")) . PHP_EOL);
-fwrite(STDOUT, "__ROOT_DOMAIN__=" . trim((string) env("ROOT_DOMAIN")) . PHP_EOL);
-fwrite(STDOUT, "__APP_URL__=" . trim((string) config("app.url")) . PHP_EOL);
-fwrite(STDOUT, "__CRM_APP_URL__=" . trim((string) env("CRM_APP_URL")) . PHP_EOL);
-fwrite(STDOUT, "__DB_DATABASE__=" . trim((string) config("database.connections." . $connection . ".database")) . PHP_EOL);
-fwrite(STDOUT, "__DB_USERNAME__=" . trim((string) config("database.connections." . $connection . ".username")) . PHP_EOL);
-' 2>/dev/null
+  php "$ROOT_DIR/scripts/inspect-client-runtime.php" --context
 }
 
 context_value() {
@@ -523,15 +498,15 @@ assert_web_application_boot
 
 echo
 echo "Validating local deployment requirements..."
-php artisan engage:deployment-plan
+php artisan engage:deployment-plan --installation
 
 echo
 echo "Installing local client runtime..."
-php artisan engage:install
+php artisan engage:install --installation-only
 
 echo
-echo "Final local validation..."
-php artisan engage:deployment-plan
+echo "Final local installation validation..."
+php artisan engage:deployment-plan --installation
 php artisan modules:status
 apply_local_env_permissions
 apply_client_config_permissions
@@ -544,7 +519,7 @@ BOOTSTRAP_COMPLETE=true
 trap - EXIT
 
 echo
-echo "Local client bootstrap complete."
+echo "Local client bootstrap complete (installation only; operational acceptance is separate)."
 echo "  Client:      $CLIENT_KEY"
 echo "  Environment: local"
 echo "  ROOT_DOMAIN: $LOCAL_ROOT_DOMAIN"

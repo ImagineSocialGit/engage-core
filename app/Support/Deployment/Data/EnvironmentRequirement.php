@@ -13,6 +13,7 @@ final readonly class EnvironmentRequirement
     public const VALUE_RULE_HTTP_ORIGIN = 'http_origin';
     public const VALUE_RULE_EMAIL_DOMAIN = 'email_domain';
     public const VALUE_RULE_POSITIVE_INTEGER = 'positive_integer';
+    public const VALUE_RULE_INTERNAL_SIGNING_CREDENTIAL = 'internal_signing_credential';
 
     /**
      * @param array<int, string> $allowedValues
@@ -24,11 +25,20 @@ final readonly class EnvironmentRequirement
         public ?string $expectedValue = null,
         public array $allowedValues = [],
         public ?string $valueRule = null,
+        public bool $provisionedAfterInstallation = false,
     ) {
         if (! in_array($this->requirement, [self::REQUIRED, self::OPTIONAL, self::DEFAULTED], true)) {
             throw new InvalidArgumentException(
                 "Unsupported environment requirement [{$this->requirement}] for [{$this->key}].",
             );
+        }
+
+        if ($this->provisionedAfterInstallation
+            && ($this->requirement !== self::REQUIRED
+                || $this->expectedValue !== null
+                || $this->allowedValues !== []
+                || $this->valueRule !== self::VALUE_RULE_INTERNAL_SIGNING_CREDENTIAL)) {
+            throw new InvalidArgumentException('Invalid post-installation credential requirement.');
         }
 
         if (trim($this->reason) === '') {
@@ -97,6 +107,18 @@ final readonly class EnvironmentRequirement
         );
     }
 
+    /** Required for operation, but issued by the authenticated credential lifecycle after installation. */
+    public static function managedSigningCredential(string $key, string $reason): self
+    {
+        return new self(
+            key: $key,
+            requirement: self::REQUIRED,
+            reason: $reason,
+            valueRule: self::VALUE_RULE_INTERNAL_SIGNING_CREDENTIAL,
+            provisionedAfterInstallation: true,
+        );
+    }
+
     public static function optional(
         string $key,
         string $reason,
@@ -140,6 +162,7 @@ final readonly class EnvironmentRequirement
             self::VALUE_RULE_HTTP_ORIGIN,
             self::VALUE_RULE_EMAIL_DOMAIN,
             self::VALUE_RULE_POSITIVE_INTEGER,
+            self::VALUE_RULE_INTERNAL_SIGNING_CREDENTIAL,
         ];
     }
 }

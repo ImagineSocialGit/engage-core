@@ -276,11 +276,7 @@ class BootstrapClientLocalScriptTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            'sudo -u "$WEB_USER" php -r',
-            $script,
-        );
-        $this->assertStringContainsString(
-            '(new App\\Support\\Clients\\ClientEnvironmentLoader())->load(__DIR__);',
+            'sudo -u "$WEB_USER" php "$ROOT_DIR/scripts/inspect-client-runtime.php" --context',
             $script,
         );
         $this->assertStringContainsString(

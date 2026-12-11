@@ -76,8 +76,8 @@ class WebinarMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/webinars/message-templates?section=confirmation')
-            ->patch('http://crm.'.config('app.root_domain').'/webinars/message-templates', [
+            ->from(route('crm.webinars.message-templates.index', ['section' => 'confirmation']))
+            ->patch(route('crm.webinars.message-templates.update'), [
                 'context_key' => 'confirmation',
                 'catalog_entry_id' => $catalogEntry->getKey(),
                 'channel' => 'email',
@@ -188,7 +188,7 @@ class WebinarMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/webinars/message-templates', [
+            ->patch(route('crm.webinars.message-templates.update'), [
                 'context_key' => 'reminders',
                 'catalog_entry_id' => $catalogEntry->getKey(),
                 'channel' => 'email',
@@ -271,8 +271,8 @@ class WebinarMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/webinars/message-templates?section=confirmation')
-            ->patch('http://crm.'.config('app.root_domain').'/webinars/message-templates', [
+            ->from(route('crm.webinars.message-templates.index', ['section' => 'confirmation']))
+            ->patch(route('crm.webinars.message-templates.update'), [
                 'context_key' => 'confirmation',
                 'catalog_entry_id' => $catalogEntry->getKey(),
                 'channel' => 'email',
@@ -320,7 +320,7 @@ class WebinarMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->patch('http://crm.'.config('app.root_domain').'/webinars/message-templates', [
+            ->patch(route('crm.webinars.message-templates.update'), [
                 'context_key' => 'confirmation',
                 'catalog_entry_id' => $catalogEntry->getKey(),
                 'channel' => 'email',
@@ -354,8 +354,8 @@ class WebinarMessageTemplateControllerTest extends TestCase
         $this->withoutMiddleware(ForceStagingAccess::class);
 
         $this->actingAs($user)
-            ->from('http://crm.'.config('app.root_domain').'/webinars/message-templates')
-            ->patch('http://crm.'.config('app.root_domain').'/webinars/message-templates', [
+            ->from(route('crm.webinars.message-templates.index'))
+            ->patch(route('crm.webinars.message-templates.update'), [
                 'context_key' => 'confirmation',
                 'catalog_entry_id' => $catalogEntry->getKey(),
                 'channel' => 'email',

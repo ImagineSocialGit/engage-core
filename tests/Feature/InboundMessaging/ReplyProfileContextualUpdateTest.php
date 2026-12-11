@@ -15,7 +15,7 @@ class ReplyProfileContextualUpdateTest extends TestCase
     {
         config()->set('modules.enabled', ['inbound_messaging']);
         $profile = $this->profile();
-        $returnTo = '/campaigns/41/edit?panel=messages';
+        $returnTo = route('crm.campaigns.edit', ['campaign' => 41, 'panel' => 'messages'], false);
 
         $this->actingAs(User::factory()->create())
             ->patch(route('crm.inbound-messaging.reply-profiles.update', $profile), [
@@ -32,7 +32,7 @@ class ReplyProfileContextualUpdateTest extends TestCase
                     'keywords' => 'ready this week',
                 ]],
             ])
-            ->assertRedirect('http://crm.'.config('app.root_domain').$returnTo);
+            ->assertRedirect(route('crm.campaigns.edit', ['campaign' => 41, 'panel' => 'messages']));
 
         $intent = $profile->fresh('intents.rules')->intents->firstOrFail();
 

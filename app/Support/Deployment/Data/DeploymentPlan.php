@@ -38,6 +38,32 @@ final readonly class DeploymentPlan
         ));
     }
 
+    /** @return list<ResolvedEnvironmentRequirement> */
+    public function blockingInstallationRequirements(): array
+    {
+        return array_values(array_filter(
+            $this->environmentRequirements,
+            static fn (ResolvedEnvironmentRequirement $requirement): bool => $requirement->blocksInstallation(),
+        ));
+    }
+
+    /** @return list<string> */
+    public function pendingManagedCredentialKeys(): array
+    {
+        return array_values(array_map(
+            static fn (ResolvedEnvironmentRequirement $requirement): string => $requirement->definition->key,
+            array_filter($this->environmentRequirements,
+                static fn (ResolvedEnvironmentRequirement $requirement): bool => $requirement->pendingManagedCredential()),
+        ));
+    }
+
+    public function installationReady(): bool
+    {
+        return $this->blockingInstallationRequirements() === []
+            && $this->missingModuleDefinitions === []
+            && $this->environmentIntegrityFindings === [];
+    }
+
     public function ready(): bool
     {
         return $this->blockingEnvironmentRequirements() === []
@@ -59,6 +85,8 @@ final readonly class DeploymentPlan
             ],
             'covered_owners' => $this->coveredOwners,
             'ready' => $this->ready(),
+            'installation_ready' => $this->installationReady(),
+            'pending_managed_credentials' => $this->pendingManagedCredentialKeys(),
             'environment_requirements' => array_map(
                 static fn (ResolvedEnvironmentRequirement $requirement): array => $requirement->toArray(),
                 $this->environmentRequirements,

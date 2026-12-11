@@ -219,6 +219,51 @@ class FormsSetupValidationContributorTest extends TestCase
         );
     }
 
+    public function test_pending_managed_credential_does_not_defer_forms_configuration_or_publication_validation(): void
+    {
+        $this->publishedDefinition('artist_updates');
+        $key = CoreCredentialCallerKey::forCaller('forms.external_intake', 'artist', 'engage_sites');
+        $this->externalCredentialFile = tempnam(sys_get_temp_dir(), 'engage-forms-validation-');
+        $this->assertNotFalse($this->externalCredentialFile);
+        config()->set('client.env_path', $this->externalCredentialFile);
+        config()->set('forms.external_intake.enabled', true);
+        config()->set('forms.external_intake.clients', [
+            'engage_sites' => [
+                'source_platform' => 'artist',
+                'source_origin' => 'https://artist.example',
+                'secret_env_key' => $key,
+                'domains' => ['artist.example'],
+                'source' => 'engage_sites',
+                'provider' => 'engage_sites',
+                'allowed_forms' => ['artist_updates'],
+            ],
+        ]);
+        $contributor = app(FormsSetupValidationContributor::class);
+        $codes = static fn (iterable $findings): array => array_map(
+            static fn ($finding): string => $finding->code,
+            iterator_to_array($findings, false),
+        );
+        $this->assertSame([], $codes($contributor->installationFindings([$key])));
+        $this->assertContains('forms.external_intake.client_config_invalid', $codes($contributor->findings()));
+        $this->assertContains('forms.external_intake.client_config_invalid', $codes($contributor->installationFindings(['UNRELATED_KEY'])));
+        try {
+            app(\App\Modules\Forms\Services\ExternalFormIntakeClientResolver::class)->all();
+            $this->fail('Pending credentials must never construct an authenticating client.');
+        } catch (\InvalidArgumentException) {
+            $this->assertTrue(true);
+        }
+
+        config()->set('forms.external_intake.clients.engage_sites.allowed_forms', ['missing_form']);
+        $this->assertContains('forms.external_intake.allowed_form_unavailable', $codes($contributor->installationFindings([$key])));
+        config()->set('forms.external_intake.clients.engage_sites.allowed_forms', ['artist_updates']);
+        config()->set('forms.external_intake.clients.engage_sites.secret_env_key', 'WRONG_KEY');
+        $this->assertContains('forms.external_intake.client_config_invalid', $codes($contributor->installationFindings([$key, 'WRONG_KEY'])));
+        config()->set('forms.external_intake.clients.engage_sites.secret_env_key', $key);
+        file_put_contents($this->externalCredentialFile, $key.'='.str_repeat('K', 64)."\n");
+        $this->assertSame([], $codes($contributor->findings()));
+        $this->assertNotNull(app(\App\Modules\Forms\Services\ExternalFormIntakeClientResolver::class)->find('engage_sites'));
+    }
+
     private function publishedDefinition(string $key): FormDefinition
     {
         $definition = FormDefinition::factory()->active()->create([

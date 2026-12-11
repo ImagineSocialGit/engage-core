@@ -459,6 +459,19 @@ public/internal variants receive the correct data.
 
 Use exact copy assertions only when wording itself is a legal or functional contract.
 
+Use named routes for operator requests and redirect assertions rather than constructing
+hostnames or internal URL paths. Negative module-gate tests must target the real
+registered route; an unrelated 404 is not evidence of authorization. Tests for
+already-issued links, external HTTP contracts, and host ownership must instead use
+independent explicit historical or external values so a changed implementation
+cannot silently redefine the expected contract.
+
+Use shared owner-specific fixtures for ordinary valid configuration and credentials,
+with per-test isolated state and real runtime validation. Tests of the configuration
+contract itself must still exercise explicit valid, invalid, and historical inputs.
+Correct the implementation when the behavior is wrong; update a fixture or expectation
+only when its coupling or the intended contract warrants it.
+
 The backend remains authoritative for validation and runtime safety.
 
 ---

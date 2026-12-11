@@ -12,11 +12,15 @@ use App\Support\ConfigContracts\Data\ConfigField;
 use App\Support\ConfigContracts\Data\ConfigSchema;
 use App\Support\SetupValidation\Contributors\ConfigContractsSetupValidationContributor;
 use App\Support\SetupValidation\SetupValidationManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Tests\TestCase;
 
 class ConfigContractsSetupValidationContributorTest extends TestCase
 {
+    // App-level validation invokes registered DB-backed contributors as well.
+    use RefreshDatabase;
+
     public function test_it_maps_closed_contract_violations_to_standard_setup_findings_with_full_identity(): void
     {
         $contract = new class implements ConfigContract

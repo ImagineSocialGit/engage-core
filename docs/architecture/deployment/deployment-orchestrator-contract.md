@@ -66,7 +66,7 @@ Runtime `.env` key ownership, creation and effective-access policy are defined o
 - client key;
 - enabled modules;
 - covered deployment owners;
-- readiness;
+- final readiness (`ready`), installation environment prerequisites (`installation_ready`), and exact pending managed credential names;
 - resolved environment requirements;
 - operator/external setup steps;
 - present-but-unused environment keys.
@@ -81,11 +81,19 @@ The launcher iterates the plan because provider/capability selectors may reveal 
 
 `EnvironmentVariableCatalog` determines legal names, root/client ownership and sensitivity during bootstrap; contributors determine whether the selected committed client actually needs them. Provider selectors may reveal more requirements, so the launcher reruns the plan after each secure value collection step. A secret expected value must never be serialized in machine results or recorded in the launch state.
 
-`engage:environment:sync --write-missing` may only add absent required names to their catalog-owned environment file. It cannot invent values, replace existing settings, or delete unused keys. Provider requirements and current variable inventories live exclusively in `client-environment-reference.md`; the launcher must not duplicate them.
+`engage:environment:sync --write-missing` may only add absent operator-owned required names to their catalog-owned environment file. It must never create a placeholder for a managed signing credential. It cannot invent values, replace existing settings, or delete unused keys. Provider requirements and current variable inventories live exclusively in `client-environment-reference.md`; the launcher must not duplicate them.
 
 Package-contributed deployment/setup contributors participate through the documented registries. A module/environment owner with no requirements still needs an explicit zero-requirement contributor so missing planner coverage is detected. Contributors currently cover Core, Forms, Messaging, Inbound Messaging, Internal Notifications, Flow Routes, Webinars, Scheduling, Reporting, and Media; this list is **descriptive of the supplied snapshot**, not a second executable registry.
 
 Deployment planning and application installation always evaluate the complete configured enabled runtime module set; an explicit `engage:install --modules=` schema selection cannot narrow provider/runtime readiness for other enabled capabilities. Unused known environment keys are informational and must not be removed automatically.
+
+## Installation before managed signing credential delivery
+
+Capability owners declare first-party caller signing material with `EnvironmentRequirement::managedSigningCredential`. The requirement stays `required` for final readiness. Its JSON row declares `provisioned_after_installation: true`. Only an absent client-scoped secret is pending; blank or malformed persisted values, wrong scope, integrity findings, ordinary missing requirements and unknown modules remain blockers even for installation.
+
+The platform-owned local bootstrap uses `engage:deployment-plan --installation` and `engage:install --installation-only`. The latter migrates, synchronizes presets and runs `setup:validate --installation`. Installation validation resolves the current plan and passes only its exact pending managed keys to explicitly participating owner validators. All other validation remains active, including caller authorization, metadata and published resources. It cannot construct an authenticating runtime client without a valid credential. This is not credential authorization, runtime acceptance or permission to activate a deployment.
+
+After authenticated credential delivery, the ordinary `engage:deployment-plan` and `setup:validate` must pass alongside the independent runtime and functional proofs. `ready` always means final environment readiness, even when `--installation` changes the command's exit criterion. Older installed packages that do not declare the new contract remain strict; update the compatible package source before attempting pre-delivery installation with that package. The existing external credential issuance and approval contracts are unchanged. The legacy launch/fix prompt path refuses unresolved managed credentials rather than collecting them manually.
 
 ## Operator/external setup steps
 

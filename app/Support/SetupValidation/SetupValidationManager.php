@@ -2,6 +2,8 @@
 
 namespace App\Support\SetupValidation;
 
+use App\Support\Deployment\Data\DeploymentPlan;
+use App\Support\SetupValidation\Contracts\InstallationSetupValidationContributor;
 use App\Support\SetupValidation\Contracts\SetupValidationContributor;
 use App\Support\SetupValidation\Data\SetupValidationFinding;
 use App\Support\SetupValidation\Data\SetupValidationResult;
@@ -18,6 +20,21 @@ class SetupValidationManager
 
     public function validate(): SetupValidationResult
     {
+        return $this->collect(null);
+    }
+
+    public function validateInstallation(DeploymentPlan $plan): SetupValidationResult
+    {
+        if (! $plan->installationReady()) {
+            throw new InvalidArgumentException('Installation environment prerequisites are not satisfied.');
+        }
+
+        return $this->collect($plan->pendingManagedCredentialKeys());
+    }
+
+    /** @param list<string>|null $pendingManagedCredentialKeys */
+    private function collect(?array $pendingManagedCredentialKeys): SetupValidationResult
+    {
         $findings = [];
 
         foreach ($this->contributors as $contributor) {
@@ -28,7 +45,12 @@ class SetupValidationManager
                 ));
             }
 
-            foreach ($contributor->findings() as $finding) {
+            $contributed = $pendingManagedCredentialKeys !== null
+                && $contributor instanceof InstallationSetupValidationContributor
+                ? $contributor->installationFindings($pendingManagedCredentialKeys)
+                : $contributor->findings();
+
+            foreach ($contributed as $finding) {
                 if (! $finding instanceof SetupValidationFinding) {
                     throw new InvalidArgumentException(sprintf(
                         'Setup validation contributor [%s] returned invalid finding [%s].',

@@ -10,6 +10,7 @@ trait InteractsWithDeploymentPlan
     protected function deploymentEnvironmentIsReady(
         DeploymentPlanResolver $resolver,
         string $operation,
+        bool $installationOnly = false,
     ): bool {
         try {
             $plan = $resolver->resolve();
@@ -25,16 +26,29 @@ trait InteractsWithDeploymentPlan
         $this->line('Environment: '.$plan->environment);
         $this->line('Client:      '.($plan->clientKey !== '' ? $plan->clientKey : '[none]'));
 
-        $blocking = $plan->blockingEnvironmentRequirements();
+        $blocking = $installationOnly
+            ? $plan->blockingInstallationRequirements()
+            : $plan->blockingEnvironmentRequirements();
+        $ready = $installationOnly ? $plan->installationReady() : $plan->ready();
 
-        if ($blocking === []) {
-            $this->line('Environment requirements: ready');
+        if ($ready) {
+            $this->line($installationOnly ? 'Installation environment prerequisites: ready' : 'Environment requirements: ready');
+            if ($installationOnly && $plan->pendingManagedCredentialKeys() !== []) {
+                $this->warn('Managed credentials remain pending; operational readiness is not established.');
+            }
             $this->newLine();
 
             return true;
         }
 
         $this->error($operation.' refused because deployment environment requirements are incomplete.');
+
+        foreach ($plan->missingModuleDefinitions as $module) {
+            $this->line('  - Missing module definition: '.$module);
+        }
+        foreach ($plan->environmentIntegrityFindings as $finding) {
+            $this->line(sprintf('  - %s (%s)', $finding->key, $finding->code));
+        }
 
         foreach ($blocking as $resolved) {
             $secret = $resolved->definition->secret ? ' [secret]' : '';
