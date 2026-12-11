@@ -349,6 +349,7 @@ CLIENT_RUNTIME_PRESET_PHP="$(php -r 'echo var_export($argv[1], true);' "$CLIENT_
 # creation-time preset resolver or the runtime preset package.
 if [[ -n "$CLIENT_MODULE_OVERRIDES" ]]; then
   php -r '
+require dirname($argv[1], 2)."/vendor/autoload.php";
 $definitions = require $argv[1];
 $available = $definitions["modules"] ?? null;
 if (! is_array($available)) {

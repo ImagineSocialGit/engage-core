@@ -238,6 +238,7 @@ foreach (["APP_URL" => $argv[1], "CRM_APP_URL" => $argv[2]] as $key => $value) {
   || fail "ENGAGE_LOCAL_ROOT_DOMAIN must be a bare domain/host without a scheme or path."
 
 MESSAGING_ENABLED="$(php -r '
+require dirname($argv[1], 2)."/vendor/autoload.php";
 $root = require $argv[1];
 $client = require $argv[2];
 $definitions = is_array($root["modules"] ?? null) ? $root["modules"] : [];

@@ -151,6 +151,7 @@ $dryRun = ((string) array_shift($argv)) === "1";
 $listOnly = ((string) array_shift($argv)) === "1";
 $requestedModules = array_values(array_unique($argv));
 
+require dirname($rootModulesFile, 2)."/vendor/autoload.php";
 $clientConfig = require $clientConfigFile;
 $storedClientKey = $clientConfig["key"] ?? null;
 
