@@ -170,6 +170,10 @@ Create the SEO client from the SEO checkout using its verified client bootstrap 
 
 For the combined public workflow, SEO owns the donation page and its branded form; Core owns the donation/payment state; Stripe owns the sensitive payment controls. Integrate via explicit configured authenticated interfaces. Keep Core keys and Stripe secret keys out of client-side JavaScript.
 
+### Local updates of an accepted Core client
+
+The guided Infrastructure Development Update uses `scripts/bootstrap-client-local.sh <client-key> --existing-database` only after reviewing published platform/client revisions and the accepted local database identity. The client must already be selected and have its original client database environment. The strict update performs no privileged database/account provisioning, requires the existing application database connection to succeed before installation, skips administrator creation, and uses the normal non-destructive installation path. A missing environment, invalid database connection, or failed installation is a blocker rather than permission to allocate or repair credentials. Functional acceptance is separate from successful installation.
+
 ## 6. Launch Core staging
 
 **Use only the current Core deployment authority** rather than ad hoc SSH checkout editing:

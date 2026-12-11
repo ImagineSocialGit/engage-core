@@ -5,11 +5,13 @@ set -Eeuo pipefail
 usage() {
   cat <<'USAGE'
 Usage:
-  ./scripts/bootstrap-client-local.sh client-key [--new-database]
+  ./scripts/bootstrap-client-local.sh client-key [--new-database | --existing-database]
 
 This command is local-development only.
 --new-database requires a fresh client .env, database and database account.
 Never use it to resume an interrupted provisioning attempt.
+--existing-database requires the selected client and its existing local database
+credentials. It never provisions or alters MySQL accounts or databases.
 
 Canonical local Core hosts:
   ROOT_DOMAIN=engagecore.test
@@ -46,6 +48,7 @@ fail() {
 
 CLIENT_KEY=""
 NEW_DATABASE=false
+EXISTING_DATABASE=false
 WEB_USER="${ENGAGE_CORE_WEB_USER:-www-data}"
 WEB_GROUP="${ENGAGE_CORE_WEB_GROUP:-www-data}"
 
@@ -57,6 +60,10 @@ while (($#)); do
       ;;
     --new-database)
       NEW_DATABASE=true
+      shift
+      ;;
+    --existing-database)
+      EXISTING_DATABASE=true
       shift
       ;;
     --*)
@@ -71,6 +78,9 @@ while (($#)); do
       ;;
   esac
 done
+
+[[ "$NEW_DATABASE" != true || "$EXISTING_DATABASE" != true ]] \
+  || fail "--new-database and --existing-database are mutually exclusive."
 
 [[ -n "$CLIENT_KEY" ]] || {
   usage >&2
@@ -236,8 +246,20 @@ APP_ENV_VALUE="$(env_get_optional "$ROOT_ENV" APP_ENV)"
 [[ "$APP_ENV_VALUE" == "local" ]] \
   || fail "Local bootstrap requires APP_ENV=local in $ROOT_ENV; found [${APP_ENV_VALUE:-blank}]."
 
-source "$ROOT_DIR/scripts/operations/lib/local_mysql_admin.sh"
-select_local_mysql_admin
+if [[ "$EXISTING_DATABASE" == true ]]; then
+  [[ -f "$CLIENT_ENV" && ! -L "$CLIENT_ENV" ]] \
+    || fail "Existing database update requires a regular client environment file."
+  [[ "$(env_get_optional "$ROOT_ENV" CLIENT_KEY)" == "$CLIENT_KEY" ]] \
+    || fail "Existing database update requires the selected local client."
+  [[ -n "$(env_get_optional "$CLIENT_ENV" DB_DATABASE)" && "$(env_get_optional "$CLIENT_ENV" DB_DATABASE)" != laravel \
+      && -n "$(env_get_optional "$CLIENT_ENV" DB_USERNAME)" && "$(env_get_optional "$CLIENT_ENV" DB_USERNAME)" != root \
+      && -n "$(env_get_optional "$CLIENT_ENV" DB_PASSWORD)" ]] \
+    || fail "Existing database update requires the original client database credentials."
+  # This is not authority to create, repair or change a database account.
+else
+  source "$ROOT_DIR/scripts/operations/lib/local_mysql_admin.sh"
+  select_local_mysql_admin
+fi
 
 PREVIOUS_CLIENT_KEY="$(env_get_optional "$ROOT_ENV" CLIENT_KEY)"
 CLIENT_SELECTION_CHANGED=false
@@ -291,7 +313,7 @@ apply_client_config_permissions
 
 if [[ "$NEW_DATABASE" == true ]]; then
   (umask 077; set -o noclobber; : > "$CLIENT_ENV") || fail "Client environment appeared during review."
-else
+elif [[ "$EXISTING_DATABASE" != true ]]; then
   touch "$CLIENT_ENV"
 fi
 apply_local_env_permissions
@@ -307,18 +329,21 @@ env_set "$CLIENT_ENV" CRM_APP_URL "$LOCAL_CRM_APP_URL"
 
 DB_DATABASE="$(env_get_optional "$CLIENT_ENV" DB_DATABASE)"
 if [[ -z "$DB_DATABASE" || "$DB_DATABASE" == "laravel" ]]; then
+  [[ "$EXISTING_DATABASE" != true ]] || fail "Existing database identity is missing."
   DB_DATABASE="$DERIVED_DB_DATABASE"
   env_set "$CLIENT_ENV" DB_DATABASE "$DB_DATABASE"
 fi
 
 DB_USERNAME="$(env_get_optional "$CLIENT_ENV" DB_USERNAME)"
 if [[ -z "$DB_USERNAME" || "$DB_USERNAME" == "root" ]]; then
+  [[ "$EXISTING_DATABASE" != true ]] || fail "Existing database account is missing."
   DB_USERNAME="$DERIVED_DB_USERNAME"
   env_set "$CLIENT_ENV" DB_USERNAME "$DB_USERNAME"
 fi
 
 DB_PASSWORD="$(env_get_optional "$CLIENT_ENV" DB_PASSWORD)"
 if [[ -z "$DB_PASSWORD" ]]; then
+  [[ "$EXISTING_DATABASE" != true ]] || fail "Existing database password is missing."
   DB_PASSWORD="$(openssl rand -hex 20)"
   env_set "$CLIENT_ENV" DB_PASSWORD "$DB_PASSWORD"
 fi
@@ -336,7 +361,7 @@ fi
   || fail "Automated local MySQL provisioning requires a simple database identifier; found [$DB_DATABASE]."
 [[ "$DB_USERNAME" =~ ^[A-Za-z0-9_]+$ ]] \
   || fail "Automated local MySQL provisioning requires a simple database username; found [$DB_USERNAME]."
-[[ "$DB_PASSWORD" =~ ^[A-Za-z0-9._~!@#%^*+=:-]+$ ]] \
+[[ "$EXISTING_DATABASE" == true || "$DB_PASSWORD" =~ ^[A-Za-z0-9._~!@#%^*+=:-]+$ ]] \
   || fail "Automated local MySQL provisioning cannot safely use the existing DB_PASSWORD. Use letters, numbers, or ._~!@#%^*+=:- for the local client credential."
 
 ROOT_DB_CONNECTION="$(env_get_optional "$ROOT_ENV" DB_CONNECTION)"
@@ -365,10 +390,16 @@ echo "  Client:   $CLIENT_KEY"
 echo "  Database: $DB_DATABASE"
 echo "  User:     $DB_USERNAME"
 echo
-echo "Provisioning the client-scoped local MySQL database/user through the selected local administrator connection."
-echo "The privileged MySQL password is not stored."
+if [[ "$EXISTING_DATABASE" == true ]]; then
+  echo "Reusing existing local database and credentials; no privileged MySQL provisioning."
+else
+  echo "Provisioning the client-scoped local MySQL database/user through the selected local administrator connection."
+  echo "The privileged MySQL password is not stored."
+fi
 
-if [[ "$NEW_DATABASE" == true ]]; then
+if [[ "$EXISTING_DATABASE" == true ]]; then
+  : # Connection and identity must be verified before installation below.
+elif [[ "$NEW_DATABASE" == true ]]; then
   [[ "$DB_DATABASE" == "$DERIVED_DB_DATABASE" && "$DB_USERNAME" == "$DERIVED_DB_USERNAME" ]] \
     || fail "Fresh database identity changed."
   # A database or account that appears after preflight must make CREATE fail,
@@ -504,9 +535,33 @@ echo
 echo "Validating local deployment requirements..."
 php artisan engage:deployment-plan --installation
 
+if [[ "$EXISTING_DATABASE" == true ]]; then
+  # The platform must independently prove that the existing application
+  # credentials connect to the intended local schema before running migrations.
+  php -r '
+require "vendor/autoload.php";
+$app = require "bootstrap/app.php";
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$db = $app["db"]->connection();
+if ($app->environment() !== "local" || config("client.key") !== $argv[1]
+    || $db->getDriverName() !== "mysql"
+    || !in_array($db->getConfig("host"), ["localhost", "127.0.0.1"], true)
+    || $db->getConfig("username") !== $argv[3]) {
+    exit(1);
+}
+$row = $db->selectOne("SELECT DATABASE() AS db");
+exit($row->db === $argv[2] ? 0 : 1);
+' "$CLIENT_KEY" "$DB_DATABASE" "$DB_USERNAME" \
+    || fail "Existing local database connection could not be verified. No installation was attempted."
+fi
+
 echo
 echo "Installing local client runtime..."
-php artisan engage:install --installation-only --local-default-user
+if [[ "$EXISTING_DATABASE" == true ]]; then
+  php artisan engage:install --installation-only --no-create-user
+else
+  php artisan engage:install --installation-only --local-default-user
+fi
 
 echo
 echo "Final local installation validation..."
