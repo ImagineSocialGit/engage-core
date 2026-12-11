@@ -2,17 +2,19 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\CreatesCrmUsers;
 use App\Support\Users\CrmUserManager;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Validation\ValidationException;
-use Throwable;
 
 final class EngageUserAddCommand extends Command
 {
+    use CreatesCrmUsers;
+
     protected $signature = 'engage:user:add
         {--name= : CRM user display name; prompts when omitted}
-        {--email= : CRM user email; prompts when omitted}';
+        {--email= : CRM user email; prompts when omitted}
+        {--local-default : Create the fixed local development login only when no users exist}';
 
     protected $description = 'Create a CRM login user without depending on optional modules.';
 
@@ -26,38 +28,17 @@ final class EngageUserAddCommand extends Command
             return self::FAILURE;
         }
 
-        $name = $this->stringOption('name')
-            ?? trim((string) $this->ask('Name'));
+        if ($this->option('local-default')) {
+            if ($this->option('name') !== null || $this->option('email') !== null) {
+                $this->error('--local-default cannot be combined with name or email overrides.');
 
-        $email = $this->stringOption('email')
-            ?? trim((string) $this->ask('Email'));
+                return self::FAILURE;
+            }
 
-        $password = (string) $this->secret('Password');
-        $confirmation = (string) $this->secret('Confirm password');
-
-        if ($password !== $confirmation) {
-            $this->error('Password confirmation does not match.');
-
-            return self::FAILURE;
+            return $this->createDefaultDevelopmentUser($users);
         }
 
-        try {
-            $user = $users->create(
-                name: $name,
-                email: $email,
-                password: $password,
-            );
-        } catch (ValidationException $exception) {
-            return $this->renderValidationFailure($exception);
-        } catch (Throwable $exception) {
-            $this->error($exception->getMessage());
-
-            return self::FAILURE;
-        }
-
-        $this->info("CRM user [{$user->email}] created.");
-
-        return self::SUCCESS;
+        return $this->promptForCrmUser($users, $this->stringOption('name'), $this->stringOption('email'));
     }
 
     private function stringOption(string $key): ?string
@@ -71,17 +52,5 @@ final class EngageUserAddCommand extends Command
         $value = trim($value);
 
         return $value !== '' ? $value : null;
-    }
-
-    private function renderValidationFailure(
-        ValidationException $exception,
-    ): int {
-        foreach ($exception->errors() as $messages) {
-            foreach ($messages as $message) {
-                $this->error($message);
-            }
-        }
-
-        return self::FAILURE;
     }
 }

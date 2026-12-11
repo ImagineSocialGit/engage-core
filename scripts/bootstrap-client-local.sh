@@ -17,6 +17,7 @@ Canonical local Core hosts:
   CRM_APP_URL=http://crm.engagecore.test
 
 The command never creates, deletes, commits, pushes, or edits a GitHub repository.
+Creates the standard local CRM login (admin@example.test / password) only when no users exist.
 It creates/reconciles ignored local runtime state for an already-created client,
 provisions a client-scoped local MySQL database/user, safely selects the client in
 the root local .env, runs the normal installation-only path, and verifies the effective
@@ -235,6 +236,9 @@ APP_ENV_VALUE="$(env_get_optional "$ROOT_ENV" APP_ENV)"
 [[ "$APP_ENV_VALUE" == "local" ]] \
   || fail "Local bootstrap requires APP_ENV=local in $ROOT_ENV; found [${APP_ENV_VALUE:-blank}]."
 
+source "$ROOT_DIR/scripts/operations/lib/local_mysql_admin.sh"
+select_local_mysql_admin
+
 PREVIOUS_CLIENT_KEY="$(env_get_optional "$ROOT_ENV" CLIENT_KEY)"
 CLIENT_SELECTION_CHANGED=false
 BOOTSTRAP_COMPLETE=false
@@ -277,7 +281,7 @@ if [[ "$NEW_DATABASE" == true ]]; then
     || fail "Invalid derived database identity."
   # The normal bootstrap is a reconciliation operation. Fresh creation must
   # never adopt an existing schema or change an existing account password.
-  existing="$(sudo mysql --protocol=socket -p --batch --skip-column-names -e \
+  existing="$(local_mysql_admin --batch --skip-column-names -e \
     "SELECT (SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='$DERIVED_DB_DATABASE') + (SELECT COUNT(*) FROM mysql.user WHERE User='$DERIVED_DB_USERNAME')")" \
     || fail "Fresh local database ownership inspection failed."
   [[ "$existing" == 0 ]] || fail "Fresh database or account already exists; refusing takeover."
@@ -361,7 +365,7 @@ echo "  Client:   $CLIENT_KEY"
 echo "  Database: $DB_DATABASE"
 echo "  User:     $DB_USERNAME"
 echo
-echo "Provisioning the client-scoped local MySQL database/user through sudo mysql -p."
+echo "Provisioning the client-scoped local MySQL database/user through the selected local administrator connection."
 echo "The privileged MySQL password is not stored."
 
 if [[ "$NEW_DATABASE" == true ]]; then
@@ -370,7 +374,7 @@ if [[ "$NEW_DATABASE" == true ]]; then
   # A database or account that appears after preflight must make CREATE fail,
   # never turn this into an ALTER of another client's credentials.
   DB_GRANT_SCOPE="${DB_DATABASE//_/\\_}"
-  if ! sudo mysql --protocol=socket -p --batch --skip-force <<SQL
+  if ! local_mysql_admin --batch --skip-force <<SQL
 CREATE DATABASE \`$DB_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER '$DB_USERNAME'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
 CREATE USER '$DB_USERNAME'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
@@ -381,7 +385,7 @@ SQL
     fail "Fresh MySQL provisioning did not complete; inspect retained environment and database state before recovery."
   fi
 else
-if ! sudo mysql -p <<SQL
+if ! local_mysql_admin --batch --skip-force <<SQL
 CREATE DATABASE IF NOT EXISTS \`$DB_DATABASE\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE USER IF NOT EXISTS '$DB_USERNAME'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
 ALTER USER '$DB_USERNAME'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
@@ -502,7 +506,7 @@ php artisan engage:deployment-plan --installation
 
 echo
 echo "Installing local client runtime..."
-php artisan engage:install --installation-only
+php artisan engage:install --installation-only --local-default-user
 
 echo
 echo "Final local installation validation..."

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\CreatesCrmUsers;
 use App\Console\Concerns\InteractsWithDeploymentPlan;
 use App\Support\Deployment\DeploymentPlanResolver;
 use App\Support\Modules\Migrations\MigrationFailureRecovery;
@@ -14,13 +15,13 @@ use App\Support\Modules\ModuleManager;
 use App\Support\Users\CrmUserManager;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
-use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Throwable;
 
 final class EngageInstallCommand extends Command
 {
     use ConfirmableTrait;
+    use CreatesCrmUsers;
     use InteractsWithDeploymentPlan;
 
     protected $signature = 'engage:install
@@ -28,6 +29,7 @@ final class EngageInstallCommand extends Command
         {--preset= : Optional preset package key passed to presets:sync}
         {--create-user : Create the first CRM user after successful installation}
         {--no-create-user : Skip the post-install CRM user prompt}
+        {--local-default-user : Create the fixed local development login if no users exist}
         {--installation-only : Install schema and presets before managed credential delivery; not operational acceptance}
         {--force : Force the operation to run in production}';
 
@@ -158,11 +160,13 @@ final class EngageInstallCommand extends Command
             return $this->stageFailure('setup validation');
         }
 
-        if ($this->shouldCreateUser()) {
-            $exitCode = $this->createInitialUser($users);
+        if ($this->option('local-default-user') || $this->shouldCreateUser()) {
+            $exitCode = $this->option('local-default-user')
+                ? $this->createDefaultDevelopmentUser($users)
+                : $this->promptForCrmUser($users);
 
             if ($exitCode !== self::SUCCESS) {
-                return $exitCode;
+                return $this->userCreationFailure();
             }
         } else {
             $this->newLine();
@@ -271,6 +275,13 @@ final class EngageInstallCommand extends Command
             );
         }
 
+        if ($this->option('local-default-user')) {
+            if ($createUser || $noCreateUser) {
+                throw new InvalidArgumentException('--local-default-user cannot be combined with other user creation options.');
+            }
+            CrmUserManager::assertLocalDefaultAllowed();
+        }
+
         if ($createUser && ! $this->input->isInteractive()) {
             throw new InvalidArgumentException(
                 'Installer --create-user requires interactive input for the password. Run interactively or use --no-create-user and create the user later with engage:user:add.',
@@ -298,47 +309,6 @@ final class EngageInstallCommand extends Command
             'Create a CRM user now?',
             true,
         );
-    }
-
-    private function createInitialUser(CrmUserManager $users): int
-    {
-        $this->newLine();
-        $this->info('CRM user creation');
-
-        $name = trim((string) $this->ask('Name'));
-        $email = trim((string) $this->ask('Email'));
-        $password = (string) $this->secret('Password');
-        $confirmation = (string) $this->secret('Confirm password');
-
-        if ($password !== $confirmation) {
-            $this->error('Password confirmation does not match.');
-
-            return $this->userCreationFailure();
-        }
-
-        try {
-            $user = $users->create(
-                name: $name,
-                email: $email,
-                password: $password,
-            );
-        } catch (ValidationException $exception) {
-            foreach ($exception->errors() as $messages) {
-                foreach ($messages as $message) {
-                    $this->error($message);
-                }
-            }
-
-            return $this->userCreationFailure();
-        } catch (Throwable $exception) {
-            $this->error($exception->getMessage());
-
-            return $this->userCreationFailure();
-        }
-
-        $this->info("CRM user [{$user->email}] created.");
-
-        return self::SUCCESS;
     }
 
     private function userCreationFailure(): int

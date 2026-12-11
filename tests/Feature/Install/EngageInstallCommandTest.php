@@ -399,6 +399,9 @@ class EngageInstallCommandTest extends TestCase
         ])
             ->expectsQuestion('Name', 'Install Admin')
             ->expectsQuestion('Email', 'INSTALL.ADMIN@example.com')
+            ->expectsQuestion('Password', 'password')
+            ->expectsQuestion('Confirm password', 'password')
+            ->expectsConfirmation('Try again?', 'yes')
             ->expectsQuestion('Password', 'Install-Test-Password-42!')
             ->expectsQuestion('Confirm password', 'Install-Test-Password-42!')
             ->assertExitCode(0);
@@ -413,6 +416,31 @@ class EngageInstallCommandTest extends TestCase
             $user->password,
         ));
         $this->assertFalse(Schema::hasTable('team_members'));
+    }
+
+    public function test_default_local_login_is_rejected_before_nonlocal_installation_mutates_schema(): void
+    {
+        $this->assertSame(1, Artisan::call('engage:install', ['--local-default-user' => true]));
+        $this->assertFalse(Schema::hasTable('users'));
+        $this->assertFalse(Schema::hasTable('migrations'));
+    }
+
+    public function test_local_install_creates_the_standard_login_without_interactive_input(): void
+    {
+        config()->set('modules.enabled', ['tasks']);
+        $this->useMigrationOnlySetupValidation();
+        $this->app->instance('env', 'local');
+        config()->set('app.env', 'local');
+        $this->useSyntheticDeploymentEnvironment(rootOverrides: ['APP_ENV' => 'local']);
+
+        $this->assertSame(0, Artisan::call('engage:install', [
+            '--modules' => 'tasks',
+            '--installation-only' => true,
+            '--local-default-user' => true,
+        ]), Artisan::output());
+
+        $user = User::query()->where('email', \App\Support\Users\CrmUserManager::LOCAL_DEFAULT_EMAIL)->sole();
+        $this->assertTrue(Hash::check('password', $user->password));
     }
 
     public function test_mutually_exclusive_user_options_fail_before_database_mutation(): void

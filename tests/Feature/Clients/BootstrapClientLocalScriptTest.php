@@ -203,7 +203,6 @@ class BootstrapClientLocalScriptTest extends TestCase
         $this->assertStringContainsString('DB_DATABASE" == "laravel"', $script);
         $this->assertStringContainsString('DB_USERNAME" == "root"', $script);
         $this->assertStringContainsString('openssl rand -hex 20', $script);
-        $this->assertStringContainsString('sudo mysql -p', $script);
         $this->assertStringContainsString('CREATE DATABASE IF NOT EXISTS', $script);
         $this->assertStringContainsString('CREATE USER IF NOT EXISTS', $script);
         $this->assertStringContainsString('GRANT ALL PRIVILEGES', $script);

@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Support\Users\CrmUserManager;
+use App\Support\Users\CrmPasswordPolicy;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -25,46 +26,43 @@ final class EngageUserPasswordCommand extends Command
             return self::FAILURE;
         }
 
-        $email = trim((string) (
-            $this->argument('email')
-            ?: $this->ask('Email')
-        ));
-
-        $password = (string) $this->secret('New password');
-        $confirmation = (string) $this->secret('Confirm new password');
-
-        if ($password !== $confirmation) {
-            $this->error('Password confirmation does not match.');
+        if (! $this->input->isInteractive()) {
+            $this->error('CRM password reset requires interactive input.');
 
             return self::FAILURE;
         }
 
-        try {
-            $user = $users->resetPassword(
-                email: $email,
-                password: $password,
-            );
-        } catch (ValidationException $exception) {
-            return $this->renderValidationFailure($exception);
-        } catch (Throwable $exception) {
-            $this->error($exception->getMessage());
+        $this->line('Email: an existing CRM login. New password: '.CrmPasswordPolicy::REQUIREMENTS);
+        $email = trim((string) $this->argument('email'));
 
-            return self::FAILURE;
-        }
+        do {
+            $email = $email !== '' ? $email : trim((string) $this->ask('Email'));
+            $password = (string) $this->secret('New password');
+            $confirmation = (string) $this->secret('Confirm new password');
 
-        $this->info("Password reset for CRM user [{$user->email}].");
+            try {
+                if ($password !== $confirmation) {
+                    throw ValidationException::withMessages(['password' => 'Password confirmation does not match.']);
+                }
+                $user = $users->resetPassword(email: $email, password: $password);
+                $this->info("Password reset for CRM user [{$user->email}].");
 
-        return self::SUCCESS;
-    }
+                return self::SUCCESS;
+            } catch (ValidationException $exception) {
+                foreach ($exception->errors() as $messages) {
+                    foreach ($messages as $message) {
+                        $this->error($message);
+                    }
+                }
+                if (isset($exception->errors()['email'])) {
+                    $email = '';
+                }
+            } catch (Throwable $exception) {
+                $this->error($exception->getMessage());
 
-    private function renderValidationFailure(
-        ValidationException $exception,
-    ): int {
-        foreach ($exception->errors() as $messages) {
-            foreach ($messages as $message) {
-                $this->error($message);
+                return self::FAILURE;
             }
-        }
+        } while ($this->confirm('Try again?', false));
 
         return self::FAILURE;
     }

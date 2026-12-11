@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 final class CrmUserManager
 {
@@ -19,6 +20,43 @@ final class CrmUserManager
         string $email,
         string $password,
         string $roleKey = 'owner',
+    ): User {
+        return $this->createValidated($name, $email, $password, $roleKey);
+    }
+
+    public const LOCAL_DEFAULT_EMAIL = 'admin@example.test';
+
+    public static function assertLocalDefaultAllowed(): void
+    {
+        if (! app()->runningInConsole() || ! app()->environment('local') || config('app.env') !== 'local') {
+            throw new RuntimeException('The default development login is only available in the local console runtime.');
+        }
+
+        $connection = DB::connection();
+        if ($connection->getDriverName() !== 'mysql'
+            || ! in_array($connection->getConfig('host'), ['127.0.0.1', 'localhost', '::1'], true)) {
+            throw new RuntimeException('The default development login requires a local MySQL connection.');
+        }
+    }
+
+    /** Never replace or reset an existing login, even on repeated bootstrap. */
+    public function createLocalDefault(): ?User
+    {
+        self::assertLocalDefaultAllowed();
+
+        if (User::query()->exists()) {
+            return null;
+        }
+
+        return $this->createValidated('Development Admin', self::LOCAL_DEFAULT_EMAIL, 'password', 'owner', true);
+    }
+
+    private function createValidated(
+        string $name,
+        string $email,
+        string $password,
+        string $roleKey,
+        bool $localDefault = false,
     ): User {
         $attributes = [
             'name' => trim($name),
@@ -42,7 +80,7 @@ final class CrmUserManager
             'password' => [
                 'required',
                 'string',
-                CrmPasswordPolicy::rule(),
+                $localDefault ? Rule::in(['password']) : CrmPasswordPolicy::rule(),
             ],
             'role_key' => [
                 'required',
