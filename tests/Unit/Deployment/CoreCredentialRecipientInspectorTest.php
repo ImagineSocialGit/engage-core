@@ -5,6 +5,7 @@ namespace Tests\Unit\Deployment;
 use App\Support\Deployment\Credentials\CoreCredentialRecipientInspector;
 use App\Support\Deployment\Credentials\CoreCredentialCallerKey;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CoreCredentialRecipientFixture;
 
 final class CoreCredentialRecipientInspectorTest extends TestCase
 {
@@ -282,6 +283,29 @@ final class CoreCredentialRecipientInspectorTest extends TestCase
         self::assertSame($before, serialize($config));
     }
 
+    public function test_selected_module_without_owner_inspection_contract_blocks_instead_of_appearing_unselected(): void
+    {
+        $report = (new CoreCredentialRecipientInspector())->inspect(
+            'donations.external_checkout', 'seo', 'test_site', 'https://nonprofit.example',
+            'example-core', 'staging', $this->plan('donations'), null,
+        );
+        self::assertSame('blocked', $report['status']);
+        self::assertContains('recipient_owner_contract_unavailable', $report['findings']);
+        self::assertFalse($report['writes_allowed']);
+    }
+
+    public function test_absent_module_without_owner_contract_is_not_required(): void
+    {
+        $plan = $this->plan('donations');
+        $plan['enabled_modules'] = ['core'];
+        $report = (new CoreCredentialRecipientInspector())->inspect(
+            'donations.external_checkout', 'seo', 'test_site', 'https://nonprofit.example',
+            'example-core', 'staging', $plan, null,
+        );
+        self::assertSame('not_required', $report['status']);
+        self::assertFalse($report['writes_allowed']);
+    }
+
     /** @return array<string, mixed> */
     private function inspect(
         string $purpose,
@@ -305,7 +329,7 @@ final class CoreCredentialRecipientInspectorTest extends TestCase
             expectedClient: 'example-core',
             expectedEnvironment: $environment,
             deploymentPlan: $plan,
-            capabilityConfig: $config,
+            definition: CoreCredentialRecipientFixture::definition($purpose, $config),
             persistedClientEnvironment: $clientEnvironment,
             persistedRootEnvironment: $rootEnvironment,
             environmentIssues: $issues,

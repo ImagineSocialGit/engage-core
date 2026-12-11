@@ -23,6 +23,30 @@ Consumer errors and command exceptions return fixed diagnostics, never secret
 material or underlying exception messages. Commands are automatically available
 through Core's service provider and expose no network endpoint.
 
+## Recipient and installation evidence
+
+The same enabled owner tag supplies caller capability selection and read-only
+recipient configuration through `CoreCredentialRecipientContributor`. The
+recipient and installation commands select only the requested owner before
+reading its configuration; the shared inspectors no longer select Forms or
+Donations configuration paths or interpret Forms authorization policy.
+Installation evidence reuses validated recipient evidence and independently
+checks the exact required, client-scoped, owner-contributed signing key in the
+resolved deployment plan. Reports and v1 key derivation remain unchanged.
+
+An enabled owner implementing only the earlier caller contributor interface
+can still boot and report its runtime bindings. Its recipient/installation
+inspection fails closed with `recipient_owner_contract_unavailable` until the
+package is upgraded to the compatible contributor. Disabled modules need no
+recipient contract. Coordinate Core and Donations package revisions before
+promoting a client using Donations; never edit installed vendor files.
+
+This is an extension of the existing contributor mechanism, not a new registry
+or write authorization. Whole-runtime inventory and plan integrity checks remain
+independent; unrelated owner configuration is not interpreted by the requested
+recipient inspector, but actual global plan/bootstrap integrity errors still
+block inspection.
+
 ## Wire protocol
 
 The controller generates a fresh, unpredictable 32-byte challenge, encoded as

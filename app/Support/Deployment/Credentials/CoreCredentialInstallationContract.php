@@ -18,7 +18,7 @@ final class CoreCredentialInstallationContract
 
     /**
      * @param array<string, mixed> $deploymentPlan Core's own deployment plan
-     * @param mixed $capabilityConfig Effective capability configuration
+     * @param CoreCredentialRecipientDefinition|null $definition Selected owner configuration contract
      * @param array<string, mixed> $persistedClientEnvironment Parsed client-scope .env only
      * @return array<string, mixed> Redacted candidate assignment; never grants writes
      */
@@ -30,7 +30,7 @@ final class CoreCredentialInstallationContract
         string $expectedClient,
         string $expectedEnvironment,
         array $deploymentPlan,
-        mixed $capabilityConfig,
+        ?CoreCredentialRecipientDefinition $definition,
         array $persistedClientEnvironment,
         array $persistedRootEnvironment = [],
         array $environmentIssues = [],
@@ -43,7 +43,7 @@ final class CoreCredentialInstallationContract
             expectedClient: $expectedClient,
             expectedEnvironment: $expectedEnvironment,
             deploymentPlan: $deploymentPlan,
-            capabilityConfig: $capabilityConfig,
+            definition: $definition,
             persistedClientEnvironment: $persistedClientEnvironment,
             persistedRootEnvironment: $persistedRootEnvironment,
             environmentIssues: $environmentIssues,
@@ -57,31 +57,15 @@ final class CoreCredentialInstallationContract
         if ($status === 'needs_provisioning' || $status === 'configured_unverified') {
             if (! $recipient['caller_slot_present']) {
                 $findings[] = 'caller_metadata_not_declared';
-            } elseif (! is_array($capabilityConfig)
-                || ! is_array($capabilityConfig['clients'] ?? null)
-                || ! is_array($capabilityConfig['clients'][$callerId] ?? null)
-            ) {
-                $findings[] = 'caller_slot_invalid';
             } else {
-                $slot = $capabilityConfig['clients'][$callerId];
+                // Recipient evidence has already checked the exact caller slot,
+                // binding, origin and persisted value. Do not interpret it twice.
                 $candidateKey = $this->keyFor($purpose, $sourcePlatform, $callerId);
-
-                // A module-owned caller slot must refer to the one derived
-                // selected-client key; an inline secret is never a binding.
-                $declared = $slot['secret_env_key'] ?? null;
-                $hasCandidateValue = $candidateKey !== null
-                    && array_key_exists($candidateKey, $persistedClientEnvironment);
-                if ($declared === null) {
-                    $findings[] = 'owner_runtime_binding_not_declared';
-                } elseif (! is_string($declared) || $declared !== $candidateKey) {
+                $bindingDeclared = $candidateKey !== null;
+                if (! $bindingDeclared) {
                     $findings[] = 'owner_runtime_binding_mismatch';
-                } else {
-                    $bindingDeclared = true;
-                }
-                if ($recipient['secret_present']) {
+                } elseif ($recipient['secret_present']) {
                     $status = 'existing_secret_unverified';
-                } elseif ($hasCandidateValue) {
-                    $findings[] = 'existing_internal_credential_invalid';
                 }
             }
         }
@@ -89,9 +73,8 @@ final class CoreCredentialInstallationContract
         // No purpose-specific entitlement. The selected owner must contribute
         // the exact required per-caller client-scoped secret in its resolved plan.
         if ($candidateKey !== null && $bindingDeclared && $findings === []) {
-            $owner = explode('.', $purpose, 2)[0];
             $ownerRequirementVerified = $this->ownerRequirementMatches(
-                $deploymentPlan, $owner, $candidateKey, $expectedClient,
+                $deploymentPlan, $definition->owner, $candidateKey, $expectedClient,
                 array_key_exists($candidateKey, $persistedClientEnvironment),
             );
             if (! $ownerRequirementVerified) {
@@ -135,7 +118,7 @@ final class CoreCredentialInstallationContract
     }
 
     /**
-     * Confirm the selected Forms/Donations owner contributed its exact required
+     * Confirm the selected capability owner contributed its exact required
      * client-scoped secret definition, not merely static catalog entries or a
      * proposed unregistered environment key.
      *

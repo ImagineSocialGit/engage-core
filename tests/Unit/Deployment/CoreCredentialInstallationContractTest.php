@@ -4,6 +4,7 @@ namespace Tests\Unit\Deployment;
 
 use App\Support\Deployment\Credentials\CoreCredentialInstallationContract;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\CoreCredentialRecipientFixture;
 
 final class CoreCredentialInstallationContractTest extends TestCase
 {
@@ -131,7 +132,7 @@ final class CoreCredentialInstallationContractTest extends TestCase
             'expectedClient' => 'example-core',
             'expectedEnvironment' => 'staging',
             'deploymentPlan' => $this->plan('donations'),
-            'capabilityConfig' => $config,
+            'definition' => CoreCredentialRecipientFixture::definition('donations.external_checkout', $config),
             'persistedClientEnvironment' => [],
         ];
 
@@ -349,7 +350,7 @@ final class CoreCredentialInstallationContractTest extends TestCase
             expectedClient: 'example-core',
             expectedEnvironment: $environment,
             deploymentPlan: $plan,
-            capabilityConfig: $config,
+            definition: CoreCredentialRecipientFixture::definition($purpose, $config),
             persistedClientEnvironment: $env,
         );
     }

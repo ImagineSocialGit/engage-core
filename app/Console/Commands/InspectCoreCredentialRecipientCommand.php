@@ -3,6 +3,8 @@
 namespace App\Console\Commands;
 
 use App\Support\Deployment\Credentials\CoreCredentialRecipientInspector;
+use App\Support\Deployment\Credentials\CoreCredentialRecipientDefinition;
+use App\Support\Deployment\Credentials\CoreCredentialRuntimeContributor;
 use App\Support\Deployment\DeploymentPlanResolver;
 use App\Support\Deployment\EnvironmentFileRepository;
 use App\Support\Environment\Data\EnvironmentVariableDefinition;
@@ -39,11 +41,10 @@ final class InspectCoreCredentialRecipientCommand extends Command
                 expectedClient: (string) $this->option('expected-client'),
                 expectedEnvironment: (string) $this->option('expected-environment'),
                 deploymentPlan: $plans->resolve()->toArray(),
-                capabilityConfig: match ($purpose) {
-                    'forms.external_intake' => config('forms.external_intake'),
-                    'donations.external_checkout' => config('donations.external_checkout'),
-                    default => null,
-                },
+                definition: CoreCredentialRecipientDefinition::select(
+                    app()->tagged(CoreCredentialRuntimeContributor::TAG),
+                    $purpose, (string) $this->option('source-platform'),
+                ),
                 persistedClientEnvironment: $clientFile['values'],
                 persistedRootEnvironment: $rootFile['values'],
                 environmentIssues: array_merge($clientFile['issues'], $rootFile['issues']),

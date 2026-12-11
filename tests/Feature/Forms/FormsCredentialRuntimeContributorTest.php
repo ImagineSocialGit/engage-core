@@ -6,6 +6,8 @@ use App\Modules\Forms\Deployment\FormsCredentialRuntimeContributor;
 use App\Modules\Forms\Services\ExternalFormIntakeClientResolver;
 use App\Modules\Forms\Services\ExternalFormIntakeSigningCredentialResolver;
 use App\Support\Deployment\Credentials\CoreCredentialCallerKey;
+use App\Support\Deployment\Credentials\CoreCredentialInstallationContract;
+use App\Support\Deployment\Credentials\CoreCredentialRecipientDefinition;
 use Tests\TestCase;
 
 final class FormsCredentialRuntimeContributorTest extends TestCase
@@ -54,6 +56,44 @@ final class FormsCredentialRuntimeContributorTest extends TestCase
         file_put_contents($this->credentialFile, $key.'='.str_repeat('X', 64)."\n");
         self::assertSame(str_repeat('X', 64), $bindings[0]->resolveSecret());
         self::assertFalse(app(ExternalFormIntakeClientResolver::class)->find('artist_site')->verifies('message', $signature));
+    }
+
+    public function test_recipient_inspection_uses_forms_authorization_without_donations(): void
+    {
+        $key = CoreCredentialCallerKey::forCaller('forms.external_intake', 'seo', 'site_one');
+        $slot = [
+            'source_platform' => 'seo', 'source_origin' => 'http://site-one.test',
+            'secret_env_key' => $key, 'source' => 'site_one', 'provider' => 'seo',
+            'allowed_forms' => ['contact'], 'domains' => ['site-one.test'],
+        ];
+        config()->set('forms.external_intake', ['enabled' => true, 'clients' => ['site_one' => $slot]]);
+        config()->set('donations.external_checkout', 'malformed-unrelated-configuration');
+        $owner = app(FormsCredentialRuntimeContributor::class);
+        $plan = [
+            'client_key' => 'fixture-core', 'environment' => 'local',
+            'enabled_modules' => ['core', 'forms'], 'covered_owners' => ['core', 'forms'],
+            'module_selection' => ['selected_modules' => ['core', 'forms'], 'known_modules' => ['core', 'forms'], 'missing_module_definitions' => []],
+            'environment_integrity_findings' => [],
+            'environment_requirements' => [
+                ['key' => 'FORMS_EXTERNAL_INTAKE_ENABLED', 'owner' => 'forms', 'scope' => 'client', 'secret' => false],
+                ['key' => $key, 'owner' => 'forms', 'scope' => 'client', 'secret' => true, 'requirement' => 'required', 'target_path' => 'client/fixture-core/.env', 'persisted' => false, 'status' => 'missing'],
+            ],
+        ];
+        $inspect = static fn (): array => (new CoreCredentialInstallationContract())->inspect(
+            'forms.external_intake', 'seo', 'site_one', 'http://site-one.test',
+            'fixture-core', 'local', $plan,
+            CoreCredentialRecipientDefinition::select([$owner], 'forms.external_intake', 'seo'), [],
+        );
+        $report = $inspect();
+        self::assertSame('pending_delivery', $report['status']);
+        self::assertSame($key, $report['candidate_client_environment_key']);
+        self::assertTrue($report['installation_target_recognized']);
+        self::assertFalse($report['writes_allowed']);
+
+        config()->set('forms.external_intake.clients.site_one.allowed_forms', ["contact\n"]);
+        $report = $inspect();
+        self::assertSame('blocked', $report['status']);
+        self::assertContains('caller_metadata_invalid', $report['findings']);
     }
 
     public function test_inline_secret_cannot_be_used_as_a_runtime_binding(): void

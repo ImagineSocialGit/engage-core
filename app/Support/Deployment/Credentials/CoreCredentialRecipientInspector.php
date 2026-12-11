@@ -11,24 +11,9 @@ namespace App\Support\Deployment\Credentials;
  */
 final class CoreCredentialRecipientInspector
 {
-    private const ROUTES = [
-        'forms.external_intake' => [
-            'module' => 'forms',
-            'owner' => 'forms',
-            'source_platforms' => ['seo', 'artist'],
-            'keys' => ['FORMS_EXTERNAL_INTAKE_ENABLED' => false],
-        ],
-        'donations.external_checkout' => [
-            'module' => 'donations',
-            'owner' => 'donations',
-            'source_platforms' => ['seo'],
-            'keys' => ['DONATIONS_EXTERNAL_CHECKOUT_CLIENT_ID' => false, 'DONATIONS_EXTERNAL_CHECKOUT_SIGNING_SECRET' => true],
-        ],
-    ];
-
     /**
      * @param array<string, mixed> $deploymentPlan Existing Core deployment-plan JSON shape
-     * @param mixed $capabilityConfig Effective selected-client Forms/Donations configuration
+     * @param CoreCredentialRecipientDefinition|null $definition Selected owner configuration contract
      * @param array<string, mixed> $persistedClientEnvironment Selected-client .env only
      * @param array<string, mixed> $persistedRootEnvironment Root .env; only names are inspected
      * @param array<int, mixed> $environmentIssues Redacted structure/parser findings
@@ -42,15 +27,18 @@ final class CoreCredentialRecipientInspector
         string $expectedClient,
         string $expectedEnvironment,
         array $deploymentPlan,
-        mixed $capabilityConfig,
+        ?CoreCredentialRecipientDefinition $definition,
         array $persistedClientEnvironment = [],
         array $persistedRootEnvironment = [],
         array $environmentIssues = [],
     ): array {
         $findings = [];
-        $route = self::ROUTES[$purpose] ?? null;
+        // v1 key identities remain stable, including the supported routes.
+        $supportedRoute = CoreCredentialCallerKey::forCaller($purpose, $sourcePlatform, 'probe') !== null;
+        $owner = explode('.', $purpose, 2)[0];
+        $capabilityConfig = $definition?->configuration;
 
-        if ($route === null || ! in_array($sourcePlatform, $route['source_platforms'], true)) {
+        if (! $supportedRoute) {
             $findings[] = 'unsupported_pairing_route';
         }
 
@@ -81,7 +69,7 @@ final class CoreCredentialRecipientInspector
             $findings[] = 'environment_file_integrity_invalid';
         }
 
-        if ($route !== null && in_array($sourcePlatform, $route['source_platforms'], true)) {
+        if ($supportedRoute) {
             $selection = $deploymentPlan['module_selection'] ?? null;
             $selectedModules = is_array($selection) ? ($selection['selected_modules'] ?? null) : null;
             $knownModules = is_array($selection) ? ($selection['known_modules'] ?? null) : null;
@@ -95,11 +83,14 @@ final class CoreCredentialRecipientInspector
                 || ! is_array($integrity) || $integrity !== []
             ) {
                 $findings[] = 'deployment_evidence_incomplete';
-            } elseif (in_array($route['module'], $enabledModules, true)) {
-                if (! in_array($route['module'], $knownModules, true)
+            } elseif (in_array($owner, $enabledModules, true)) {
+                if ($definition === null) {
+                    $findings[] = 'recipient_owner_contract_unavailable';
+                } elseif ($definition->owner !== $owner
+                    || ! in_array($owner, $knownModules, true)
                     || ! is_array($owners)
-                    || ! in_array($route['owner'], $owners, true)
-                    || ! $this->validKeyDefinitions($deploymentPlan, $route)
+                    || ! in_array($owner, $owners, true)
+                    || ! $this->validKeyDefinitions($deploymentPlan, $definition)
                 ) {
                     $findings[] = 'module_or_environment_contract_mismatch';
                 } else {
@@ -132,7 +123,7 @@ final class CoreCredentialRecipientInspector
                             );
                             $declaredKey = $slot['secret_env_key'] ?? null;
                             if (array_key_exists('secret', $slot)
-                                && ($purpose === 'forms.external_intake' || $slot['secret'] !== null)
+                                && (! $definition->permitsNullInlineSecret || $slot['secret'] !== null)
                             ) {
                                 $findings[] = 'unsupported_inline_signing_secret';
                             }
@@ -155,18 +146,13 @@ final class CoreCredentialRecipientInspector
                                     }
                                 }
                             }
-                            $configuredOrigin = $purpose === 'forms.external_intake'
-                                ? ($slot['source_origin'] ?? null)
-                                : ($slot['site_origin'] ?? null);
+                            $configuredOrigin = $slot[$definition->originField] ?? null;
                             $originMatch = $this->validOrigin($configuredOrigin, $expectedEnvironment)
                                 && $configuredOrigin === $sourceOrigin;
                             if (! $originMatch) {
                                 $findings[] = 'caller_origin_mismatch';
                             }
-                            if ($purpose === 'forms.external_intake'
-                                && (($slot['source_platform'] ?? null) !== $sourcePlatform
-                                    || ! $this->validFormsCallerMetadata($slot))
-                            ) {
+                            if (! $definition->validMetadata($slot, $sourcePlatform, $callerId, $sourceOrigin)) {
                                 $findings[] = 'caller_metadata_invalid';
                             }
                         }
@@ -193,7 +179,7 @@ final class CoreCredentialRecipientInspector
             'platform' => 'core',
             'client_key' => preg_match('/\A[a-z][a-z0-9_-]{0,127}\z/D', $expectedClient) === 1 ? $expectedClient : null,
             'environment' => in_array($expectedEnvironment, ['local', 'staging', 'production'], true) ? $expectedEnvironment : null,
-            'purpose' => $route !== null ? $purpose : null,
+            'purpose' => CoreCredentialCallerKey::forCaller($purpose, 'seo', 'probe') !== null ? $purpose : null,
             'source_platform' => in_array($sourcePlatform, ['seo', 'artist'], true) ? $sourcePlatform : null,
             'caller_id' => preg_match('/\A[a-z][a-z0-9_.-]{0,127}\z/D', $callerId) === 1 ? $callerId : null,
             'status' => $status,
@@ -210,8 +196,8 @@ final class CoreCredentialRecipientInspector
         ];
     }
 
-    /** @param array<string, mixed> $plan @param array<string, mixed> $route */
-    private function validKeyDefinitions(array $plan, array $route): bool
+    /** @param array<string, mixed> $plan */
+    private function validKeyDefinitions(array $plan, CoreCredentialRecipientDefinition $definition): bool
     {
         $requirements = $plan['environment_requirements'] ?? null;
 
@@ -219,14 +205,14 @@ final class CoreCredentialRecipientInspector
             return false;
         }
 
-        foreach ($route['keys'] as $key => $secret) {
+        foreach ($definition->environmentKeys as $key => $secret) {
             $matches = array_values(array_filter(
                 $requirements,
                 static fn (mixed $value): bool => is_array($value) && ($value['key'] ?? null) === $key,
             ));
 
             if (count($matches) !== 1
-                || ($matches[0]['owner'] ?? null) !== $route['owner']
+                || ($matches[0]['owner'] ?? null) !== $definition->owner
                 || ($matches[0]['scope'] ?? null) !== 'client'
                 || ($matches[0]['secret'] ?? null) !== $secret
             ) {
@@ -235,45 +221,6 @@ final class CoreCredentialRecipientInspector
         }
 
         return true;
-    }
-
-    /** @param array<string, mixed> $slot */
-    private function validFormsCallerMetadata(array $slot): bool
-    {
-        foreach (['source', 'provider'] as $key) {
-            if (! is_string($slot[$key] ?? null)
-                || trim($slot[$key]) === '' || strlen($slot[$key]) > 255
-            ) {
-                return false;
-            }
-        }
-
-        $forms = $slot['allowed_forms'] ?? null;
-
-        if (! is_array($forms) || $forms === [] || ! array_is_list($forms)) {
-            return false;
-        }
-
-        foreach ($forms as $form) {
-            if (! is_string($form) || preg_match('/\A[a-z][a-z0-9_]*\z/D', $form) !== 1) {
-                return false;
-            }
-        }
-
-        if (count(array_unique($forms)) !== count($forms)) {
-            return false;
-        }
-        $domains = $slot['domains'] ?? null;
-        if (! is_array($domains) || ! array_is_list($domains) || $domains === []) {
-            return false;
-        }
-        foreach ($domains as $domain) {
-            if (! is_string($domain) || $domain === '' || str_contains($domain, '://')) {
-                return false;
-            }
-        }
-
-        return count(array_unique($domains)) === count($domains);
     }
 
     private function validOrigin(mixed $value, string $environment): bool

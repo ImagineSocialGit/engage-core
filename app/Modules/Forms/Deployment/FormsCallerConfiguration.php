@@ -67,7 +67,7 @@ final class FormsCallerConfiguration
             throw new RuntimeException('forms_caller_forms_authorization_invalid');
         }
         foreach ($forms as $form) {
-            if (! is_string($form) || preg_match(FormSchemaNormalizer::KEY_PATTERN, $form) !== 1) {
+            if (! is_string($form) || trim($form) !== $form || preg_match(FormSchemaNormalizer::KEY_PATTERN, $form) !== 1) {
                 throw new RuntimeException('forms_caller_forms_authorization_invalid');
             }
         }
