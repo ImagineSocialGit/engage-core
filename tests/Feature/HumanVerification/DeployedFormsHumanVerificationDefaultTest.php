@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\HumanVerification;
 
+use App\Modules\Core\Deployment\CoreDeploymentPlanContributor;
 use App\Modules\Core\Validation\PublicHumanVerificationSetupValidationContributor;
 use App\Modules\Forms\Providers\FormsModuleServiceProvider;
+use App\Support\Deployment\Data\EnvironmentRequirement;
 use App\Support\HumanVerification\Data\HumanVerificationResult;
 use App\Support\HumanVerification\HumanVerificationManager;
 use Illuminate\Support\Facades\Http;
@@ -68,6 +70,38 @@ final class DeployedFormsHumanVerificationDefaultTest extends TestCase
         $this->assertNotEmpty(iterator_to_array(app(
             PublicHumanVerificationSetupValidationContributor::class,
         )->findings()));
+    }
+
+    public function test_deployment_requirements_follow_the_same_enabled_surface_policy(): void
+    {
+        config()->set('human_verification.enabled', false);
+        config()->set('human_verification.surfaces.forms.enabled', false);
+        config()->set('human_verification.providers.turnstile.site_key', null);
+        config()->set('human_verification.providers.turnstile.secret_key', null);
+
+        foreach (['local', 'testing', 'staging', 'production'] as $environment) {
+            app()->detectEnvironment(fn (): string => $environment);
+
+            foreach ([[], ['forms']] as $modules) {
+                config()->set('modules.enabled', $modules);
+                $manager = app(HumanVerificationManager::class);
+                $required = $modules === ['forms'] && in_array($environment, ['staging', 'production'], true);
+                $this->assertSame($required, $manager->requiresConfiguration());
+                $contributor = app(CoreDeploymentPlanContributor::class);
+                $requirements = [];
+                foreach ($contributor->environmentRequirements() as $row) {
+                    $requirements[$row->key] = $row;
+                }
+                foreach (['TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY'] as $key) {
+                    $this->assertSame($required ? EnvironmentRequirement::REQUIRED : EnvironmentRequirement::OPTIONAL,
+                        $requirements[$key]->requirement);
+                }
+                $steps = iterator_to_array($contributor->setupSteps());
+                $this->assertSame($required, collect($steps)->contains(fn ($step) => $step->key === 'core.turnstile'));
+                $findings = iterator_to_array(app(PublicHumanVerificationSetupValidationContributor::class)->findings());
+                $this->assertSame($required, $findings !== []);
+            }
+        }
     }
 
     public function test_deployed_forms_accept_only_verified_provider_evidence(): void

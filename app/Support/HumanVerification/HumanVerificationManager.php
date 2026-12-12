@@ -48,14 +48,20 @@ final class HumanVerificationManager
         return (int) config('human_verification.grant_ttl_seconds', 1800);
     }
 
+    /** The deployment plan and setup validation must enforce the same boundary. */
+    public function requiresConfiguration(): bool
+    {
+        return (bool) config('human_verification.enabled', false)
+            || ($this->isDeployed() && $this->requiredSurfaces() !== []);
+    }
+
     public function validateConfiguration(): void
     {
-        $required = $this->isDeployed() ? $this->requiredSurfaces() : [];
-
-        if (! (bool) config('human_verification.enabled', false) && $required === []) {
+        if (! $this->requiresConfiguration()) {
             return;
         }
 
+        $required = $this->isDeployed() ? $this->requiredSurfaces() : [];
         $ttl = $this->grantTtlSeconds();
 
         if ($ttl < 60 || $ttl > 7200) {

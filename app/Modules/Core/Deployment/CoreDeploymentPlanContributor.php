@@ -9,6 +9,7 @@ use App\Support\Environment\Data\EnvironmentVariableDefinition;
 use App\Support\Deployment\Contracts\DeploymentSetupContributor;
 use App\Support\Deployment\Data\DeploymentSetupStep;
 use App\Support\Deployment\Data\EnvironmentRequirement;
+use App\Support\HumanVerification\HumanVerificationManager;
 
 final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, DeploymentSetupContributor, DeploymentEnvironmentDefinitionContributor
 {
@@ -218,14 +219,14 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
             );
         }
 
-        if ((bool) config('human_verification.enabled', false)) {
+        if (app(HumanVerificationManager::class)->requiresConfiguration()) {
             yield EnvironmentRequirement::required(
                 'TURNSTILE_SITE_KEY',
-                'Public human verification is enabled, so the browser-facing Turnstile site key must be configured for this client environment.',
+                'Public human verification is required by the selected runtime, so the browser-facing Turnstile site key must be configured for this client environment.',
             );
             yield EnvironmentRequirement::required(
                 'TURNSTILE_SECRET_KEY',
-                'Public human verification is enabled, so the Turnstile server-validation secret must be configured for this client environment.',
+                'Public human verification is required by the selected runtime, so the Turnstile server-validation secret must be configured for this client environment.',
             );
         } else {
             yield EnvironmentRequirement::optional(
@@ -242,7 +243,7 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
     public function setupSteps(): iterable
     {
         if (! in_array(app()->environment(), ['staging', 'production'], true)
-            || ! (bool) config('human_verification.enabled', false)
+            || ! app(HumanVerificationManager::class)->requiresConfiguration()
         ) {
             return;
         }
@@ -250,7 +251,7 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
         yield new DeploymentSetupStep(
             key: 'core.turnstile',
             title: 'Cloudflare Turnstile',
-            reason: 'Public human verification is enabled for this client, so the live browser-facing hosts need a Turnstile widget and matching credentials.',
+            reason: 'Public human verification is required by the selected runtime, so the live browser-facing hosts need a Turnstile widget and matching credentials.',
             instructions: [
                 'Open the client Cloudflare Turnstile account and create or select the widget for this environment.',
                 'Authorize the client public browser hostnames that will render protected forms or booking/registration surfaces. Do not add the webhooks host merely because it shares the root domain.',
