@@ -47,6 +47,24 @@ class EnvironmentRequirementAllowedValuesTest extends TestCase
         );
     }
 
+    public function test_onboarding_choices_do_not_restrict_existing_persisted_values(): void
+    {
+        $plan = $this->resolver(
+            clientValues: ['EMAIL_PROVIDER' => 'legacy'],
+            requirement: EnvironmentRequirement::required(
+                'EMAIL_PROVIDER',
+                'Select a provider for new deployments.',
+                inputChoices: ['resend', 'other'],
+                standaloneDefault: 'resend',
+            ),
+        )->resolve();
+        $this->assertTrue($plan->ready());
+        $row = $plan->environmentRequirements[0]->toArray();
+        $this->assertSame(['resend', 'other'], $row['input_choices']);
+        $this->assertSame('resend', $row['standalone_default']);
+        $this->assertSame([], $row['allowed_values']);
+    }
+
     public function test_defaulted_selector_can_omit_safe_default_without_blocking_deployment(): void
     {
         $plan = $this->resolver(

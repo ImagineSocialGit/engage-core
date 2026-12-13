@@ -17,6 +17,7 @@ final readonly class EnvironmentRequirement
 
     /**
      * @param array<int, string> $allowedValues
+     * @param array<int, string> $inputChoices Choices for a missing public value, not a restriction on existing configuration.
      */
     public function __construct(
         public string $key,
@@ -26,6 +27,9 @@ final readonly class EnvironmentRequirement
         public array $allowedValues = [],
         public ?string $valueRule = null,
         public bool $provisionedAfterInstallation = false,
+        public array $inputChoices = [],
+        public ?string $standaloneDefault = null,
+        public ?string $preferredEndpointRole = null,
     ) {
         if (! in_array($this->requirement, [self::REQUIRED, self::OPTIONAL, self::DEFAULTED], true)) {
             throw new InvalidArgumentException(
@@ -78,6 +82,34 @@ final readonly class EnvironmentRequirement
             );
         }
 
+        if (! array_is_list($this->inputChoices) || count($this->inputChoices) > 64) {
+            throw new InvalidArgumentException("Invalid input choices for [{$this->key}].");
+        }
+        foreach ($this->inputChoices as $choice) {
+            if (! is_string($choice) || trim($choice) === '' || trim($choice) !== $choice
+                || ($this->allowedValues !== [] && ! in_array($choice, $this->allowedValues, true))) {
+                throw new InvalidArgumentException("Invalid input choice for [{$this->key}].");
+            }
+        }
+        if (count(array_unique($this->inputChoices)) !== count($this->inputChoices)) {
+            throw new InvalidArgumentException("Duplicate input choice for [{$this->key}].");
+        }
+        if ($this->expectedValue !== null && $this->inputChoices !== []
+            && ! in_array($this->expectedValue, $this->inputChoices, true)) {
+            throw new InvalidArgumentException("Expected value is not an input choice for [{$this->key}].");
+        }
+        if ($this->standaloneDefault !== null
+            && (! in_array($this->standaloneDefault, $this->inputChoices, true)
+                || ($this->expectedValue !== null && $this->standaloneDefault !== $this->expectedValue))) {
+            throw new InvalidArgumentException("Invalid standalone default for [{$this->key}].");
+        }
+        if ($this->preferredEndpointRole !== null
+            && ($this->valueRule !== self::VALUE_RULE_HTTP_ORIGIN
+                || preg_match('/^[a-z][a-z0-9_-]{0,63}$/D', $this->preferredEndpointRole) !== 1
+                || $this->inputChoices !== [] || $this->expectedValue !== null || $this->allowedValues !== [])) {
+            throw new InvalidArgumentException("Invalid preferred endpoint role for [{$this->key}].");
+        }
+
         if ($this->valueRule !== null
             && ! in_array($this->valueRule, self::valueRules(), true)
         ) {
@@ -96,6 +128,9 @@ final readonly class EnvironmentRequirement
         ?string $expectedValue = null,
         array $allowedValues = [],
         ?string $valueRule = null,
+        array $inputChoices = [],
+        ?string $standaloneDefault = null,
+        ?string $preferredEndpointRole = null,
     ): self {
         return new self(
             key: $key,
@@ -104,6 +139,9 @@ final readonly class EnvironmentRequirement
             expectedValue: $expectedValue,
             allowedValues: $allowedValues,
             valueRule: $valueRule,
+            inputChoices: $inputChoices,
+            standaloneDefault: $standaloneDefault,
+            preferredEndpointRole: $preferredEndpointRole,
         );
     }
 

@@ -63,6 +63,7 @@ final class FormsDeploymentPlanContributor implements DeploymentEnvironmentDefin
                     implode(', ', $hostedPublicForms),
                 ),
                 valueRule: EnvironmentRequirement::VALUE_RULE_HTTP_ORIGIN,
+                preferredEndpointRole: 'forms',
             );
         } else {
             yield EnvironmentRequirement::optional(
@@ -82,6 +83,8 @@ final class FormsDeploymentPlanContributor implements DeploymentEnvironmentDefin
                     count($publicForms) === 1 ? '' : 's',
                     implode(', ', $publicForms),
                 ),
+                inputChoices: ['true', 'false'],
+                standaloneDefault: 'false',
             );
         } else {
             yield EnvironmentRequirement::optional(

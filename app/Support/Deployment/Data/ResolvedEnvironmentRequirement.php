@@ -68,6 +68,12 @@ final readonly class ResolvedEnvironmentRequirement
                 ? null
                 : $this->requirement->expectedValue,
             'value_rule' => $this->requirement->valueRule,
+            ...(! $this->definition->secret && $this->requirement->inputChoices !== []
+                ? ['input_choices' => $this->requirement->inputChoices] : []),
+            ...(! $this->definition->secret && $this->requirement->standaloneDefault !== null
+                ? ['standalone_default' => $this->requirement->standaloneDefault] : []),
+            ...(! $this->definition->secret && $this->requirement->preferredEndpointRole !== null
+                ? ['preferred_endpoint_role' => $this->requirement->preferredEndpointRole] : []),
             'target_path' => $this->targetPath,
             'persisted' => $this->persisted,
         ];

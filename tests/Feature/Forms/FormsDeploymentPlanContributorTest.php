@@ -50,6 +50,9 @@ class FormsDeploymentPlanContributorTest extends TestCase
             'artist_updates',
             $requirements['FORMS_EXTERNAL_INTAKE_ENABLED']->reason,
         );
+        $this->assertSame(['true', 'false'], $requirements['FORMS_EXTERNAL_INTAKE_ENABLED']->inputChoices);
+        $this->assertSame('false', $requirements['FORMS_EXTERNAL_INTAKE_ENABLED']->standaloneDefault);
+        $this->assertSame([], $requirements['FORMS_EXTERNAL_INTAKE_ENABLED']->allowedValues);
         $this->assertArrayNotHasKey('FORMS_EXTERNAL_INTAKE_CLIENT_SECRET', $requirements);
     }
 
@@ -92,6 +95,7 @@ class FormsDeploymentPlanContributorTest extends TestCase
                 EnvironmentRequirement::VALUE_RULE_HTTP_ORIGIN,
                 $requirements['FORMS_APP_URL']->valueRule,
             );
+            $this->assertSame('forms', $requirements['FORMS_APP_URL']->preferredEndpointRole);
             $this->assertStringContainsString(
                 'artist_updates',
                 $requirements['FORMS_APP_URL']->reason,

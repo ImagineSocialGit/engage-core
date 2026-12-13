@@ -129,6 +129,13 @@ final class DeploymentPlanResolver
                     );
                 }
 
+                if ($definition->secret && ($requirement->inputChoices !== []
+                    || $requirement->standaloneDefault !== null || $requirement->preferredEndpointRole !== null)) {
+                    throw new InvalidArgumentException(
+                        "Secret environment key [{$definition->key}] cannot declare public input guidance.",
+                    );
+                }
+
                 if (isset($requirements[$definition->key])) {
                     throw new InvalidArgumentException(
                         "Environment key [{$definition->key}] was contributed more than once.",
