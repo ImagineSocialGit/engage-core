@@ -2,6 +2,7 @@
 
 namespace App\Modules\Core\Deployment;
 
+use App\Integrations\HumanVerification\Turnstile\TurnstileHumanVerificationProvider;
 use App\Support\Deployment\Contracts\DeploymentPlanContributor;
 use App\Support\Deployment\Contracts\DeploymentEnvironmentDefinitionContributor;
 use App\Support\Deployment\Credentials\CoreInternalCallerRegistry;
@@ -14,6 +15,31 @@ use App\Support\HumanVerification\HumanVerificationManager;
 
 final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, DeploymentSetupContributor, DeploymentEnvironmentDefinitionContributor
 {
+    /**
+     * Source-only catalog of public provider-issued test fixtures. These are
+     * never resolved from runtime configuration and are not live credentials.
+     * Discovery does not admit a client, install a scope or enable test mode.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function disposableProviderProfiles(): array
+    {
+        return [[
+            'key' => 'core.turnstile.disposable-browser',
+            'owner' => 'core',
+            'setup_step' => 'core.turnstile',
+            'environment' => 'staging',
+            'scope' => [
+                'environment_key' => DisposableHumanVerificationScope::ENVIRONMENT_KEY,
+                'value_format' => 'client-key:comma-separated-hostnames',
+            ],
+            'public_test_inputs' => [
+                'TURNSTILE_SITE_KEY' => TurnstileHumanVerificationProvider::DISPOSABLE_SITE_KEY,
+                'TURNSTILE_SECRET_KEY' => TurnstileHumanVerificationProvider::DISPOSABLE_SECRET_KEY,
+            ],
+        ]];
+    }
+
     public function owner(): string
     {
         return 'core';
