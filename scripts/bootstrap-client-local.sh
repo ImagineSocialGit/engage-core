@@ -246,6 +246,16 @@ APP_ENV_VALUE="$(env_get_optional "$ROOT_ENV" APP_ENV)"
 [[ "$APP_ENV_VALUE" == "local" ]] \
   || fail "Local bootstrap requires APP_ENV=local in $ROOT_ENV; found [${APP_ENV_VALUE:-blank}]."
 
+# New, managed client sources may already contain an exact Composer lock.
+# Materialize it before any client environment, database or selection mutation.
+# Existing vendor trees, including developer links, remain the package workflow's
+# responsibility. Never resolve/update dependencies during bootstrap.
+if [[ "$NEW_DATABASE" == true && ( -e "$CLIENT_DIR/composer.json" || -L "$CLIENT_DIR/composer.json" || -e "$CLIENT_DIR/composer.lock" || -L "$CLIENT_DIR/composer.lock" ) && ! -e "$CLIENT_DIR/vendor" && ! -L "$CLIENT_DIR/vendor" ]]; then
+  python3 "$ROOT_DIR/scripts/operations/lib/onboarding_packages.py" \
+    --owner "${ENGAGE_CORE_GITHUB_OWNER:-ImagineSocialGit}" install-fresh --client "$CLIENT_KEY" \
+    || fail "Selected locked client packages could not be installed before database provisioning."
+fi
+
 if [[ "$EXISTING_DATABASE" == true ]]; then
   [[ -f "$CLIENT_ENV" && ! -L "$CLIENT_ENV" ]] \
     || fail "Existing database update requires a regular client environment file."

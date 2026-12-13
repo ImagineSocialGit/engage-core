@@ -20,6 +20,10 @@ Options:
       Override the initial explicit optional-module selection from the starter preset.
       Example: --modules billing (Core is always on).
 
+  --onboarding-package-plan FILE
+      Reviewed external Core package revisions and explicit external module choices.
+      Requires --skip-local-bootstrap; creates a locked source package only.
+
   --skip-local-bootstrap
       Create and push client source without selecting/installing the local runtime.
 
@@ -69,6 +73,7 @@ CLIENT_NAME=""
 CLIENT_PRESET="basic"
 CLIENT_STARTER_PACKAGE=""
 CLIENT_MODULE_OVERRIDES=""
+ONBOARDING_PACKAGE_PLAN=""
 SKIP_LOCAL_BOOTSTRAP=false
 DRY_RUN=false
 WEB_GROUP="${ENGAGE_CORE_WEB_GROUP:-www-data}"
@@ -98,6 +103,14 @@ while (($#)); do
         exit 1
       }
       CLIENT_MODULE_OVERRIDES="$2"
+      shift 2
+      ;;
+    --onboarding-package-plan)
+      [[ $# -ge 2 && -n "$2" && -z "$ONBOARDING_PACKAGE_PLAN" ]] || {
+        echo "--onboarding-package-plan requires one file." >&2
+        exit 1
+      }
+      ONBOARDING_PACKAGE_PLAN="$2"
       shift 2
       ;;
     --skip-local-bootstrap)
@@ -142,6 +155,11 @@ done
 
 if [[ -z "$CLIENT_KEY" || -z "$CLIENT_TIMEZONE" ]]; then
   usage >&2
+  exit 1
+fi
+
+if [[ -n "$ONBOARDING_PACKAGE_PLAN" && "$SKIP_LOCAL_BOOTSTRAP" != true ]]; then
+  echo "External package composition requires --skip-local-bootstrap." >&2
   exit 1
 fi
 
@@ -413,6 +431,16 @@ if [[ ! -f "$ENV_TEMPLATE" ]]; then
 fi
 
 cp "$ENV_TEMPLATE" "$TEMP_CLIENT_DIR/.env.example"
+
+if [[ -n "$ONBOARDING_PACKAGE_PLAN" ]]; then
+  PACKAGE_OPTIONS=()
+  if [[ "$DRY_RUN" == true ]]; then
+    PACKAGE_OPTIONS+=(--dry-run)
+  fi
+  python3 "$ROOT_DIR/scripts/operations/lib/onboarding_packages.py" \
+    --owner "$GITHUB_OWNER" compose --selection "$ONBOARDING_PACKAGE_PLAN" \
+    --scaffold "$TEMP_CLIENT_DIR" --client "$CLIENT_KEY" "${PACKAGE_OPTIONS[@]}"
+fi
 
 CLIENT_MODULES="$(
   php -r '
