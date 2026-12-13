@@ -225,6 +225,7 @@ final class HostedFormController
                 self::HUMAN_VERIFICATION_SURFACE,
             ),
             authenticatedClientId: 'core_hosted_forms',
+            disposableTestScope: $evidence['disposable_test_scope'] ?? null,
         );
     }
 }

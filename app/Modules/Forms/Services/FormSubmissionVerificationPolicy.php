@@ -5,6 +5,8 @@ namespace App\Modules\Forms\Services;
 use App\Modules\Forms\Data\FormSubmissionVerification;
 use App\Modules\Forms\Data\PublishedForm;
 use App\Modules\Forms\Exceptions\FormSubmissionValidationException;
+use App\Support\HumanVerification\DisposableHumanVerificationScope;
+use App\Support\HumanVerification\HumanVerificationManager;
 use Carbon\CarbonImmutable;
 use DomainException;
 
@@ -43,6 +45,26 @@ final class FormSubmissionVerificationPolicy
             }
 
             return;
+        }
+
+        if ($verification->disposableTestScope !== null) {
+            try {
+                $scope = DisposableHumanVerificationScope::current();
+                $admitted = $scope !== null
+                    && $verification->authenticatedClientId === 'core_hosted_forms'
+                    && $scope->fingerprint() === $verification->disposableTestScope
+                    && $verification->hostname !== null
+                    && $scope->admitsBrowser($verification->hostname)
+                    && $verification->provider === config('human_verification.provider');
+                if ($admitted) {
+                    app(HumanVerificationManager::class)->validateConfiguration();
+                }
+            } catch (\Throwable) {
+                $admitted = false;
+            }
+            if (! $admitted) {
+                throw $this->submissionException('Disposable verification evidence is outside its authenticated staging scope.');
+            }
         }
 
         if ($policy['providers'] !== []

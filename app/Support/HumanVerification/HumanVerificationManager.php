@@ -57,6 +57,8 @@ final class HumanVerificationManager
 
     public function validateConfiguration(): void
     {
+        DisposableHumanVerificationScope::current();
+
         if (! $this->requiresConfiguration()) {
             return;
         }

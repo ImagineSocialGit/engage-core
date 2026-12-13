@@ -25,6 +25,28 @@ final class PublicHumanVerificationGrantStore
             return false;
         }
 
+        // Synthetic grants never survive a switch back to ordinary verification,
+        // a client/host scope change, or loss of authenticated staging access.
+        try {
+            $scope = DisposableHumanVerificationScope::current();
+            $testScope = $grant['disposable_test_scope'] ?? null;
+            if ($scope === null) {
+                if ($testScope !== null) {
+                    return false;
+                }
+            } else {
+                if ($testScope !== $scope->fingerprint()
+                    || ! $scope->admitsBrowser($this->normalizeHostname($hostname))
+                    || ($grant['provider'] ?? null) !== config('human_verification.provider')
+                ) {
+                    return false;
+                }
+                app(HumanVerificationManager::class)->validateConfiguration();
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+
         $expiresAt = $grant['expires_at'] ?? null;
 
         if (! is_string($expiresAt) || trim($expiresAt) === '') {
@@ -63,6 +85,10 @@ final class PublicHumanVerificationGrantStore
                 ->addSeconds(max(60, $ttlSeconds))
                 ->toIso8601String(),
         ];
+
+        if ($result->disposableTestScope !== null) {
+            $grants[$surface]['disposable_test_scope'] = $result->disposableTestScope;
+        }
 
         $session->put(self::SESSION_KEY, $grants);
     }

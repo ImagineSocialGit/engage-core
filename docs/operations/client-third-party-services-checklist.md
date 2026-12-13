@@ -113,7 +113,7 @@ Do not assume a wildcard certificate exists or covers every required hostname.
 
 # 3. Cloudflare Turnstile, when public forms use it
 
-Turnstile is an Artist Sites/public-form protection service, not a requirement for Engage Core itself and not a requirement to move DNS/reverse proxying to Cloudflare.
+Turnstile protects browser-facing surfaces. In deployed Core runtimes, the selected modules declare which public surfaces require human verification; in Artist Sites, the site owns its public form protection. Turnstile does not require moving DNS or reverse proxying to Cloudflare.
 
 For the current `artist_updates` reference flow:
 
@@ -135,6 +135,33 @@ TURNSTILE_EXPECTED_HOSTNAMES=
 ```
 
 A shared Cloudflare widget may authorize both staging and production hostnames, but each runtime's `TURNSTILE_EXPECTED_HOSTNAMES` should remain narrow. Run Artist Sites `php artisan site:check` after installing credentials before Core is changed to require verification.
+
+## Disposable standalone Core staging qualification
+
+Ordinary staging and production require real provider keys and real hostname,
+action and freshness evidence. Never configure Cloudflare dummy keys on a
+normal deployed client. The isolated test contract supports only the documented
+always-pass visible test site key and matching test secret key:
+<https://developers.cloudflare.com/turnstile/troubleshooting/testing/>.
+
+Core admits the synthetic response only when the separately reviewed,
+root-owned runtime metadata `STAGING_DISPOSABLE_HUMAN_VERIFICATION_SCOPE`
+binds the selected staging instance and its exact browser hostnames. Its value
+has the form `instance-key:host-one.example.test,host-two.example.test`.
+It must be absent in ordinary runtimes; no blank placeholder, client `.env`
+assignment, client config override, wildcard or production value is supported.
+The existing authenticated HTTPS staging gate remains mandatory at request time.
+Core calls the actual Siteverify endpoint and only accepts the documented dummy
+success shape; it does not fabricate provider-attested hostname, action or
+challenge-age evidence. Test grants and hosted Forms submission evidence are
+marked with the scope fingerprint, and cannot be accepted as ordinary live
+verification. External signed Forms transport cannot submit that marker.
+
+This is an application-side admission contract, not authorization to edit a
+running deployment. Infrastructure must establish and deliver the reviewed
+scope through its normal deployment lifecycle before using it. Test-mode
+acceptance proves the scoped browser/form flow, not real anti-bot protection,
+provider account readiness or live hostname/action enforcement.
 
 ---
 

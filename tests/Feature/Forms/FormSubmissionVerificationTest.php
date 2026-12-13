@@ -181,6 +181,26 @@ class FormSubmissionVerificationTest extends TestCase
         $this->assertSame(0, FormSubmission::query()->count());
     }
 
+    public function test_external_transport_cannot_submit_disposable_browser_evidence(): void
+    {
+        $this->publishedArtistForm($this->requiredVerificationPolicy());
+
+        $payload = $this->payload(
+            externalId: 'a97f82d4-a084-4eb4-95cf-aeae975e75de',
+            verification: [
+                'provider' => 'turnstile',
+                'outcome' => 'passed',
+                'verified_at' => '2026-08-20T19:59:30+00:00',
+                'hostname' => 'artist.example.com',
+                'action' => 'artist_updates',
+                'disposable_test_scope' => str_repeat('a', 64),
+            ],
+        );
+
+        $this->signedRequest($payload)->assertUnprocessable();
+        $this->assertSame(0, FormSubmission::query()->count());
+    }
+
     public function test_verification_evidence_is_part_of_the_durable_logical_request_identity(): void
     {
         $this->publishedArtistForm($this->requiredVerificationPolicy());

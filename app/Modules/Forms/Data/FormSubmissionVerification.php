@@ -32,7 +32,14 @@ final readonly class FormSubmissionVerification
         ?string $hostname,
         ?string $action,
         string $authenticatedClientId,
+        public ?string $disposableTestScope = null,
     ) {
+        if ($this->disposableTestScope !== null
+            && preg_match('/^[a-f0-9]{64}$/D', $this->disposableTestScope) !== 1
+        ) {
+            throw new InvalidArgumentException('Invalid disposable verification scope.');
+        }
+
         $provider = $this->identifier(
             $provider,
             'provider',
@@ -66,7 +73,8 @@ final readonly class FormSubmissionVerification
      *     verified_at: string,
      *     hostname: string|null,
      *     action: string|null,
-     *     authenticated_client_id: string
+     *     authenticated_client_id: string,
+     *     disposable_test_scope?: string
      * }
      */
     public function evidence(): array
@@ -79,6 +87,9 @@ final readonly class FormSubmissionVerification
             'hostname' => $this->hostname,
             'action' => $this->action,
             'authenticated_client_id' => $this->authenticatedClientId,
+            ...($this->disposableTestScope !== null
+                ? ['disposable_test_scope' => $this->disposableTestScope]
+                : []),
         ];
     }
 

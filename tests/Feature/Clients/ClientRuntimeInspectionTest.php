@@ -4,6 +4,7 @@ namespace Tests\Feature\Clients;
 
 use App\Support\Deployment\Credentials\CoreCredentialCallerKey;
 use App\Support\Deployment\Credentials\CoreInternalCallerRegistry;
+use App\Support\HumanVerification\DisposableHumanVerificationScope;
 use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -158,7 +159,7 @@ ENV;
     public function test_unknown_and_root_owned_values_and_unselected_caller_keys_are_rejected(): void
     {
         $this->selectModules(false, false, null);
-        foreach (['APP_KEY', 'UNOWNED_RUNTIME_FIXTURE_KEY', CoreCredentialCallerKey::forCaller('forms.external_intake', 'seo', self::CALLER)] as $key) {
+        foreach (['APP_KEY', DisposableHumanVerificationScope::ENVIRONMENT_KEY, 'UNOWNED_RUNTIME_FIXTURE_KEY', CoreCredentialCallerKey::forCaller('forms.external_intake', 'seo', self::CALLER)] as $key) {
             $this->writeClient(self::CLIENT_ENV."\n".$key.'='.self::SECRET."\n");
             $this->assertRejected($key);
         }

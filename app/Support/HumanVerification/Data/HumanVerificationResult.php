@@ -24,6 +24,7 @@ final readonly class HumanVerificationResult
         public ?string $hostname = null,
         public ?string $action = null,
         public ?string $reason = null,
+        public ?string $disposableTestScope = null,
     ) {}
 
     public static function notRequired(): self
@@ -67,6 +68,26 @@ final readonly class HumanVerificationResult
             challengeAt: $challengeAt,
             hostname: $hostname,
             action: $action,
+        );
+    }
+
+    public static function disposableTestVerified(
+        string $provider,
+        DateTimeImmutable $verifiedAt,
+        DateTimeImmutable $challengeAt,
+        string $hostname,
+        string $scope,
+    ): self {
+        // Dummy provider responses do not attest the deployment hostname,
+        // expected action, or freshness of the challenge. Preserve that fact.
+        return new self(
+            required: true,
+            verified: true,
+            provider: $provider,
+            verifiedAt: $verifiedAt,
+            challengeAt: $challengeAt,
+            hostname: $hostname,
+            disposableTestScope: $scope,
         );
     }
 

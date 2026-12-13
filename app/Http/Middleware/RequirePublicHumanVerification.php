@@ -82,6 +82,7 @@ final class RequirePublicHumanVerification
             'provider' => $result->provider,
             'hostname' => $result->hostname,
             'verified_at' => $result->verifiedAt?->format(DATE_ATOM),
+            'disposable_test' => $result->disposableTestScope !== null,
         ]);
 
         return $next($request);

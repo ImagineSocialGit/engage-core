@@ -9,6 +9,7 @@ use App\Support\Environment\Data\EnvironmentVariableDefinition;
 use App\Support\Deployment\Contracts\DeploymentSetupContributor;
 use App\Support\Deployment\Data\DeploymentSetupStep;
 use App\Support\Deployment\Data\EnvironmentRequirement;
+use App\Support\HumanVerification\DisposableHumanVerificationScope;
 use App\Support\HumanVerification\HumanVerificationManager;
 
 final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, DeploymentSetupContributor, DeploymentEnvironmentDefinitionContributor
@@ -28,6 +29,14 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
             owner: $this->owner(),
             secret: false,
         );
+        // Reviewed deployment admission is runtime metadata, not a client
+        // setting or a reference-template value.
+        yield new EnvironmentVariableDefinition(
+            key: DisposableHumanVerificationScope::ENVIRONMENT_KEY,
+            scope: EnvironmentVariableDefinition::SCOPE_ROOT,
+            owner: $this->owner(),
+            secret: false,
+        );
     }
 
     public function environmentRequirements(): iterable
@@ -35,6 +44,11 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
         yield EnvironmentRequirement::optional(
             CoreInternalCallerRegistry::ENVIRONMENT_KEY,
             'Deployment-owned internal caller metadata; packages declare and consume their own supported connections.',
+        );
+
+        yield EnvironmentRequirement::optional(
+            DisposableHumanVerificationScope::ENVIRONMENT_KEY,
+            'Root-owned reviewed disposable staging browser test scope; absent in ordinary deployments.',
         );
 
         // Runtime identity and encryption must always be explicit.
@@ -248,11 +262,18 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
             return;
         }
 
+        $disposable = DisposableHumanVerificationScope::current() !== null;
+
         yield new DeploymentSetupStep(
             key: 'core.turnstile',
             title: 'Cloudflare Turnstile',
-            reason: 'Public human verification is required by the selected runtime, so the live browser-facing hosts need a Turnstile widget and matching credentials.',
-            instructions: [
+            reason: $disposable
+                ? 'The reviewed disposable staging scope requires the documented test credentials, not a live provider widget.'
+                : 'Public human verification is required by the selected runtime, so the live browser-facing hosts need a Turnstile widget and matching credentials.',
+            instructions: $disposable ? [
+                'Use only the documented Cloudflare always-pass visible test site key and matching test secret key for the reviewed disposable staging scope.',
+                'Do not create a live provider widget or copy real client credentials into this disposable runtime.',
+            ] : [
                 'Open the client Cloudflare Turnstile account and create or select the widget for this environment.',
                 'Authorize the client public browser hostnames that will render protected forms or booking/registration surfaces. Do not add the webhooks host merely because it shares the root domain.',
                 'Copy the site key and secret key only after the widget hostnames match this deployment.',
@@ -263,7 +284,9 @@ final class CoreDeploymentPlanContributor implements DeploymentPlanContributor, 
             ],
             verification: [
                 'Run php artisan setup:validate and confirm the human-verification contributor is clean.',
-                'Complete one staging-safe browser submission through a protected public surface.',
+                $disposable
+                    ? 'Complete an authenticated disposable staging browser submission; this does not prove live hostname or action enforcement.'
+                    : 'Complete one staging-safe browser submission through a protected public surface.',
             ],
             priority: 20,
         );
