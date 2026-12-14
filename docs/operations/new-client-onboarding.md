@@ -160,6 +160,29 @@ For payments: use Stripe test keys, test webhooks, test checkout cards and async
 
 Before deployment, commit and push the **platform**, **private packages** and **client** repositories, then ensure the client's lockfile references reachable approved package commits. The staging server must be able to fetch those locked packages with its authorized credentials.
 
+### Client-owned source and webinar content checks
+
+Core's ordinary regression suite uses synthetic client configuration and does not discover other client repositories. Run the following separately when validating the selected client's own source, using the Core test runtime and an explicitly selected, trusted client checkout:
+
+```bash
+cd /var/www/engage-core
+ENGAGE_CLIENT_CONTRACT_ROOT="$PWD/client/<CLIENT_KEY>" CLIENT_KEY= DB_URL= \
+    TELNYX_REAL_SEND_TEST=false php vendor/bin/phpunit \
+    --fail-on-warning --fail-on-risky --fail-on-skipped \
+    tests/ClientContracts/ClientPhpRuntimeSourceOutputSafetyTest.php
+```
+
+For a client with a `config/webinars/register/content.php` override, also run:
+
+```bash
+ENGAGE_CLIENT_CONTRACT_ROOT="$PWD/client/<CLIENT_KEY>" CLIENT_KEY= DB_URL= \
+    TELNYX_REAL_SEND_TEST=false php vendor/bin/phpunit \
+    --fail-on-warning --fail-on-risky --fail-on-skipped \
+    tests/ClientContracts/ClientWebinarRegistrationConsentContentConfigTest.php
+```
+
+These are explicit client-validation gates, not part of Core's default Feature suite. The webinar check evaluates the selected client's base content and each series override using the same contract assertions as Core's synthetic cases. A client without its own webinar registration content does not need the second command. A missing selected checkout or missing explicitly requested content fails the corresponding audit. No other client repositories are required; client runtime environments and live provider credentials are not inputs to these checks. Include the applicable commands in the selected client's own validation before publishing changes to its source or content. They do not replace functional acceptance.
+
 ## 5. Set up Engage SEO, when selected
 
 Engage SEO has its **own** client key, client repository, local installation and deployment lifecycle. Do not create its client by renaming or copying the Core client repository.

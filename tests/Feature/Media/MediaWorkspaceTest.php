@@ -4,10 +4,13 @@ namespace Tests\Feature\Media;
 
 use App\Http\Middleware\ForceStagingAccess;
 use App\Models\User;
+use App\Modules\Media\Jobs\ProcessMediaVideoIngestionJob;
 use App\Modules\Media\Models\MediaAsset;
 use App\Support\Modules\ModuleManager;
+use App\Support\Queues\QueueContract;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -45,6 +48,12 @@ class MediaWorkspaceTest extends TestCase
 
     public function test_authenticated_operator_can_upload_a_reusable_video_asset(): void
     {
+        // This boundary owns enqueueing, not execution by a live Horizon worker.
+        Queue::fake([ProcessMediaVideoIngestionJob::class]);
+        config()->set('media.video_ingestion.enabled', true);
+        config()->set('media.video_ingestion.connection', 'redis-media');
+        config()->set('media.video_ingestion.queue', QueueContract::MEDIA_PROCESSING);
+
         $user = User::factory()->create();
         $file = UploadedFile::fake()->create(
             'fan-welcome.mp4',
@@ -69,6 +78,15 @@ class MediaWorkspaceTest extends TestCase
         $this->assertNotSame('', $asset->checksum_sha256);
         $this->assertNull($asset->perceptual_hash);
         Storage::disk('public')->assertExists($asset->path);
+        $this->assertSame(MediaAsset::INGESTION_PROCESSING, $asset->ingestion_status);
+        Queue::assertPushed(ProcessMediaVideoIngestionJob::class, 1);
+        Queue::assertPushed(
+            ProcessMediaVideoIngestionJob::class,
+            fn (ProcessMediaVideoIngestionJob $job): bool =>
+                $job->mediaAssetId === $asset->getKey()
+                && $job->queue === QueueContract::MEDIA_PROCESSING
+                && $job->connection === 'redis-media',
+        );
     }
 
     public function test_exact_duplicate_upload_reuses_existing_asset_and_storage_object(): void
