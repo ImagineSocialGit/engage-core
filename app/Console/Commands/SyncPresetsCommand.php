@@ -96,8 +96,7 @@ class SyncPresetsCommand extends Command
                     ),
                 );
             } else {
-                $this->line('');
-                $this->warn('Task templates: module disabled or no groups configured; skipped.');
+                $this->renderSkippedDomain('Task templates', 'tasks', $runtimeModules);
             }
 
             if ($this->shouldSyncDomain(
@@ -113,8 +112,7 @@ class SyncPresetsCommand extends Command
                     ),
                 );
             } else {
-                $this->line('');
-                $this->warn('Forms: module disabled or no groups configured; skipped.');
+                $this->renderSkippedDomain('Forms', 'forms', $runtimeModules);
             }
 
             if (in_array('documents', $runtimeModules, true)) {
@@ -173,8 +171,7 @@ class SyncPresetsCommand extends Command
                     ),
                 );
             } else {
-                $this->line('');
-                $this->warn('Campaigns: module disabled or no groups configured; skipped.');
+                $this->renderSkippedDomain('Campaigns', 'campaigns', $runtimeModules);
             }
 
             if (in_array('flow_routes', $runtimeModules, true)) {
@@ -200,8 +197,7 @@ class SyncPresetsCommand extends Command
                     ),
                 );
             } else {
-                $this->line('');
-                $this->warn('FlowRoutes: module disabled or no groups configured; skipped.');
+                $this->renderSkippedDomain('FlowRoutes', 'flow_routes', $runtimeModules);
             }
         } catch (Throwable $exception) {
             $this->error($exception->getMessage());
@@ -227,6 +223,19 @@ class SyncPresetsCommand extends Command
     ): bool {
         return in_array($module, $runtimeModules, true)
             && $this->hasConfiguredGroups($packageResolver, $presetKey, $domain);
+    }
+
+    /**
+     * @param array<int, string> $runtimeModules
+     */
+    private function renderSkippedDomain(string $label, string $module, array $runtimeModules): void
+    {
+        $reason = in_array($module, $runtimeModules, true)
+            ? 'no groups configured'
+            : 'module disabled';
+
+        $this->line('');
+        $this->warn("{$label}: {$reason}; skipped.");
     }
 
     private function hasConfiguredGroups(

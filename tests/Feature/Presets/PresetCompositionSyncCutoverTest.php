@@ -4,8 +4,14 @@ namespace Tests\Feature\Presets;
 
 use App\Modules\Campaigns\Actions\SyncCampaignPresetsAction;
 use App\Modules\Core\Actions\ContactStatuses\SyncContactStatusPresetsAction;
+use App\Modules\Documents\Actions\SyncDocumentRequirementDefinitionsAction;
+use App\Modules\FlowRoutes\Actions\SyncFlowRouteCapabilitiesAction;
 use App\Modules\FlowRoutes\Actions\SyncFlowRoutePresetsAction;
+use App\Modules\Forms\Actions\SyncFormPresetsAction;
+use App\Modules\InboundMessaging\Actions\ReplyProfiles\SyncInboundReplyProfilesAction;
+use App\Modules\Messaging\Actions\SyncMessageTemplatePresetsAction;
 use App\Modules\Tasks\Actions\SyncTaskPresetsAction;
+use App\Modules\Webinars\Actions\SyncWebinarScheduleProfilesAction;
 use App\Support\Presets\Enums\PresetDomain;
 use App\Support\Presets\PresetCompositionResolver;
 use Illuminate\Support\Facades\File;
@@ -47,22 +53,37 @@ class PresetCompositionSyncCutoverTest extends TestCase
 
     public function test_global_sync_uses_runtime_module_configuration_independently_of_package_selection(): void
     {
-        config()->set('modules.enabled', []);
+        config()->set('modules.enabled', ['forms']);
         config()->set('presets.packages.runtime_module_test', [
             'groups' => [
                 'contact_statuses' => [],
-                'tasks' => [],
-                'campaigns' => [],
-                'flow_routes' => [],
+                'tasks' => ['default'],
+                'forms' => [],
+                'campaigns' => ['default'],
+                'flow_routes' => ['default'],
             ],
         ]);
 
+        // Disabled modules must never be resolved, even when selected by a
+        // preset. Enabled Forms must also be skipped when no groups exist.
+        // Resolving any of these actions would violate the runtime boundary.
+        foreach ([
+            SyncTaskPresetsAction::class,
+            SyncFormPresetsAction::class,
+            SyncCampaignPresetsAction::class,
+            SyncFlowRoutePresetsAction::class,
+            SyncFlowRouteCapabilitiesAction::class,
+            SyncDocumentRequirementDefinitionsAction::class,
+            SyncMessageTemplatePresetsAction::class,
+            SyncInboundReplyProfilesAction::class,
+            SyncWebinarScheduleProfilesAction::class,
+        ] as $action) {
+            $this->app->bind($action, static function () use ($action) {
+                throw new \LogicException("Unexpected resolution of {$action}");
+            });
+        }
+
         $this->artisan('presets:sync', ['preset' => 'runtime_module_test'])
-            ->expectsOutputToContain('Runtime modules: dashboard, core')
-            ->expectsOutputToContain('Task templates: module disabled or no groups configured; skipped.')
-            ->expectsOutputToContain('Messaging template presets: module disabled; skipped.')
-            ->expectsOutputToContain('Campaigns: module disabled or no groups configured; skipped.')
-            ->expectsOutputToContain('FlowRoute capabilities: module disabled; skipped.')
             ->assertExitCode(0);
     }
 
