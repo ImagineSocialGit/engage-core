@@ -27,8 +27,16 @@ final class LocalLinkedPackageEnvironmentTest extends TestCase
 
         $this->setEnv('APP_ENV', 'local');
         $this->setEnv('CLIENT_KEY', 'fixture');
-        $this->remember('FIXTURE_NEW_TOKEN');
-        $this->remember('FIXTURE_OLD_TOKEN');
+        // Loading a selected client clears all client-owned environment keys,
+        // not only the fixture's dynamic tokens. Preserve the surrounding test
+        // process, including its isolated database connection settings.
+        foreach ([
+            ...ClientEnvironmentLoader::clientOwnedKeys(),
+            'FIXTURE_NEW_TOKEN',
+            'FIXTURE_OLD_TOKEN',
+        ] as $key) {
+            $this->remember($key);
+        }
         ClientPackageRuntime::reset();
 
         $this->writeRegistry();
