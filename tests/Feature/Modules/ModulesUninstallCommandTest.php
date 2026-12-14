@@ -24,6 +24,15 @@ final class ModulesUninstallCommandTest extends TestCase
 
     private const DEPENDENT_MIGRATION = '2099_01_01_000002_create_module_uninstall_dependent_records_table';
 
+    /** @return non-empty-list<string> */
+    protected function isolatedTestMigrationModuleKeys(): ?array
+    {
+        // These fixtures depend on Core, not any other feature module. MySQL
+        // DDL implicitly commits the RefreshDatabase transaction; rebuild only
+        // this real dependency scope when Laravel invalidates its schema cache.
+        return ['core'];
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

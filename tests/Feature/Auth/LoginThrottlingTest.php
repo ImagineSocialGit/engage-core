@@ -5,14 +5,11 @@ namespace Tests\Feature\Auth;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class LoginThrottlingTest extends TestCase
 {
     use RefreshDatabase;
-
 
     public function test_failed_login_attempts_are_rate_limited(): void
     {
@@ -36,11 +33,12 @@ class LoginThrottlingTest extends TestCase
             'password' => 'wrong-password',
         ])->assertSessionHasErrors('email');
 
+        // A third invalid password fails even without throttling. A valid
+        // password must also be refused once the allowed attempts are spent.
         $this->post('/login', [
             'email' => 'admin@example.com',
-            'password' => 'wrong-password',
-        ])
-            ->assertSessionHasErrors('email');
+            'password' => 'correct-password',
+        ])->assertSessionHasErrors('email');
 
         $this->assertGuest();
     }
@@ -67,9 +65,20 @@ class LoginThrottlingTest extends TestCase
             'password' => 'correct-password',
         ])->assertRedirect();
 
-        $key = Str::transliterate('admin@example.com|127.0.0.1');
+        $this->assertAuthenticated();
+        $this->post('/logout')->assertRedirect();
+        $this->assertGuest();
 
-        $this->assertSame(0, RateLimiter::attempts($key));
+        // A successful login resets the failure allowance. Another failure
+        // must still leave room for a correct login under the two-attempt cap.
+        $this->post('/login', [
+            'email' => 'admin@example.com',
+            'password' => 'wrong-password',
+        ])->assertSessionHasErrors('email');
+        $this->post('/login', [
+            'email' => 'admin@example.com',
+            'password' => 'correct-password',
+        ])->assertRedirect();
         $this->assertAuthenticated();
     }
 }
