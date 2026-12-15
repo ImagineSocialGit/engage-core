@@ -4,7 +4,9 @@ namespace Tests\Feature\Forms;
 
 use App\Models\User;
 use App\Modules\Forms\Models\FormDefinition;
+use App\Modules\Forms\Models\FormSubmission;
 use App\Modules\Forms\Models\FormVersion;
+use App\Modules\Forms\Services\FormsSurfaceReadService;
 use App\Support\ModuleIntegrations\Forms\FormSubmissionConsentBridge;
 use App\Support\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -58,6 +60,127 @@ class FormsSurfaceTest extends TestCase
         $this->actingAs(User::factory()->create())
             ->get(route('crm.forms.index'))
             ->assertNotFound();
+    }
+
+    public function test_hosted_only_form_has_direct_links_even_when_external_intake_is_disabled(): void
+    {
+        $this->withoutVite();
+        config()->set('modules.enabled', ['forms']);
+        config()->set('forms.external_intake.enabled', false);
+        config()->set('human_verification.enabled', false);
+        $form = $this->publishedForm('lifecycle_intake', [
+            'public' => ['hosted' => ['enabled' => true]],
+        ]);
+        $submission = FormSubmission::factory()->forVersion($form->currentVersion)->create();
+        $other = $this->publishedForm('not_available', []);
+        FormSubmission::factory()->forVersion($other->currentVersion)->create();
+
+        $hostedUrl = rtrim(config('forms.public.url'), '/').'/lifecycle-intake';
+        $submissionsUrl = route('crm.forms.submissions.index', ['formDefinition' => $form->key]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('crm.forms.index'));
+
+        $response->assertOk()
+            ->assertSee('href="'.e($hostedUrl).'"', false)
+            ->assertSee('href="'.e($submissionsUrl).'"', false);
+        $overview = $response->viewData('overview');
+        $this->assertSame(1, $overview['form_count']);
+        $this->assertSame(1, $overview['domain_count']);
+        $this->assertSame($hostedUrl, $overview['forms'][0]['hosted_url']);
+        $this->assertSame([], $overview['forms'][0]['domains']);
+
+        $this->get($submissionsUrl)->assertOk()
+            ->assertViewHas('submissions', fn ($submissions) => $submissions->total() === 1
+                && (int) $submissions->first()['id'] === (int) $submission->getKey());
+        $this->get($hostedUrl)->assertOk()
+            ->assertViewHas('form', fn (array $presentation) => $presentation['key'] === $form->key);
+    }
+
+    public function test_external_only_forms_keep_submissions_links_without_inventing_hosted_urls(): void
+    {
+        $this->withoutVite();
+        $form = $this->publishedForm('artist_updates', $this->submissionSettings());
+        $submissionsUrl = route('crm.forms.submissions.index', ['formDefinition' => $form->key]);
+        $hostedUrl = rtrim(config('forms.public.url'), '/').'/artist-updates';
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('crm.forms.index'));
+        $response->assertOk()
+            ->assertSee('href="'.e($submissionsUrl).'"', false)
+            ->assertDontSee('href="'.e($hostedUrl).'"', false);
+        $overview = $response->viewData('overview');
+        $this->assertSame(1, $overview['form_count']);
+        $this->assertSame(2, $overview['domain_count']);
+        $this->assertSame(['example.com', 'updates.example.com'], $overview['forms'][0]['domains']);
+        $this->assertNull($overview['forms'][0]['hosted_url']);
+    }
+
+    public function test_dual_surface_form_is_listed_once_with_configured_hosted_scheme_and_port(): void
+    {
+        $origin = 'https://'.config('forms.public.host').':8443';
+        config()->set('forms.public.url', $origin);
+        $this->publishedForm('artist_updates', [
+            ...$this->submissionSettings(),
+            'public' => ['hosted' => ['enabled' => true]],
+        ]);
+
+        $overview = app(FormsSurfaceReadService::class)->read();
+        $this->assertSame(1, $overview['form_count']);
+        $this->assertSame(3, $overview['domain_count']);
+        $this->assertSame($origin.'/artist-updates', $overview['forms'][0]['hosted_url']);
+        $this->assertSame(['example.com', 'updates.example.com'], $overview['forms'][0]['domains']);
+    }
+
+    public function test_invalid_external_configuration_does_not_hide_valid_hosted_forms(): void
+    {
+        $this->withoutVite();
+        config()->set('forms.external_intake.clients', []);
+        $this->publishedForm('artist_updates', $this->submissionSettings());
+        $this->publishedForm('lifecycle_intake', ['public' => ['hosted' => ['enabled' => true]]]);
+        $hostedUrl = rtrim(config('forms.public.url'), '/').'/lifecycle-intake';
+
+        $response = $this->actingAs(User::factory()->create())->get(route('crm.forms.index'));
+        $response->assertOk()
+            ->assertSee('data-forms-state="configuration-invalid"', false)
+            ->assertSee('href="'.e($hostedUrl).'"', false);
+        $overview = $response->viewData('overview');
+        $this->assertFalse($overview['configuration_valid']);
+        $this->assertSame(['lifecycle_intake'], array_column($overview['forms'], 'key'));
+        $this->assertSame([], $overview['forms'][0]['domains']);
+    }
+
+    public function test_unavailable_hosted_forms_are_not_advertised(): void
+    {
+        config()->set('forms.external_intake.enabled', false);
+        $enabled = ['public' => ['hosted' => ['enabled' => true]]];
+        $this->publishedForm('lifecycle_intake', $enabled);
+        $this->publishedForm('private_intake', $enabled, public: false);
+        $this->publishedForm('disabled_intake', ['public' => ['hosted' => ['enabled' => false]]]);
+        $this->publishedForm('up', $enabled);
+        $this->publishedForm('invalid__slug', $enabled);
+        $this->publishedForm('invalid_layout', ['public' => ['hosted' => ['enabled' => true, 'heading' => []]]]);
+        $this->publishedForm('inactive_intake', $enabled)->update(['status' => FormDefinition::STATUS_ARCHIVED]);
+        FormDefinition::factory()->active()->public()->create(['key' => 'unpublished_intake']);
+
+        $overview = app(FormsSurfaceReadService::class)->read();
+        $this->assertSame(['lifecycle_intake'], array_column($overview['forms'], 'key'));
+
+        config()->set('forms.public.url', null);
+        $this->assertSame([], app(FormsSurfaceReadService::class)->read()['forms']);
+    }
+
+    public function test_missing_hosted_origin_does_not_remove_an_available_external_form(): void
+    {
+        config()->set('forms.public.url', null);
+        $this->publishedForm('artist_updates', [
+            ...$this->submissionSettings(),
+            'public' => ['hosted' => ['enabled' => true]],
+        ]);
+
+        $overview = app(FormsSurfaceReadService::class)->read();
+        $this->assertSame(['artist_updates'], array_column($overview['forms'], 'key'));
+        $this->assertNull($overview['forms'][0]['hosted_url']);
     }
 
     /**

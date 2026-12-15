@@ -4,9 +4,12 @@ namespace App\Modules\Forms\Services;
 
 use App\Modules\Forms\Data\ExternalFormIntakeClient;
 use App\Modules\Forms\Data\PublishedForm;
+use App\Modules\Forms\Models\FormDefinition;
 use App\Support\ModuleIntegrations\Forms\Contracts\FormSubmissionAutomationWorkspace;
 use App\Support\ModuleIntegrations\Forms\FormSubmissionConsentBridge;
 use App\Support\Modules\ModuleManager;
+use DomainException;
+use Illuminate\Support\Facades\Route;
 use Throwable;
 
 final class FormsSurfaceReadService
@@ -21,6 +24,7 @@ final class FormsSurfaceReadService
         private readonly FormSubmissionAutomationWorkspace $automationWorkspace,
         private readonly FormSubmissionVerificationPolicy $verifications,
         private readonly ModuleManager $modules,
+        private readonly HostedFormLayoutResolver $hostedLayouts,
     ) {}
 
     /**
@@ -35,6 +39,7 @@ final class FormsSurfaceReadService
      *         description: ?string,
      *         version: int,
      *         domains: array<int, string>,
+     *         hosted_url: ?string,
      *         outcome_keys: array<int, string>,
      *         after_submission: array<string, mixed>
      *     }>
@@ -42,28 +47,33 @@ final class FormsSurfaceReadService
      */
     public function read(): array
     {
-        if (! (bool) config('forms.external_intake.enabled', false)) {
-            return $this->result(
-                externalIntakeEnabled: false,
-                configurationValid: true,
-                forms: [],
-            );
-        }
+        $externalIntakeEnabled = (bool) config('forms.external_intake.enabled', false);
+        $configurationValid = true;
+        $clients = [];
 
-        try {
-            $clients = $this->externalClients->all();
-        } catch (Throwable) {
-            return $this->result(
-                externalIntakeEnabled: true,
-                configurationValid: false,
-                forms: [],
-            );
+        if ($externalIntakeEnabled) {
+            try {
+                $clients = $this->externalClients->all();
+            } catch (Throwable) {
+                $configurationValid = false;
+            }
         }
 
         $formKeys = collect($clients)
-            ->flatMap(fn (ExternalFormIntakeClient $client): array => $client->allowedForms)
-            ->unique()
-            ->values();
+            ->flatMap(fn (ExternalFormIntakeClient $client): array => $client->allowedForms);
+        $hostedOrigin = $this->hostedOrigin();
+
+        // Hosted Forms do not require an external intake caller. Discover
+        // their current definitions independently of external credentials.
+        if ($hostedOrigin !== null) {
+            $formKeys = $formKeys->merge(FormDefinition::query()
+                ->where('status', FormDefinition::STATUS_ACTIVE)
+                ->where('is_public', true)
+                ->whereNotNull('current_form_version_id')
+                ->pluck('key'));
+        }
+
+        $formKeys = $formKeys->unique()->values();
         $forms = [];
 
         foreach ($formKeys as $formKey) {
@@ -75,6 +85,12 @@ final class FormsSurfaceReadService
 
             $acceptingClients = collect($clients)
                 ->filter(fn (ExternalFormIntakeClient $client): bool => $client->allowsForm($published->key));
+            $hostedUrl = $this->hostedUrl($published, $hostedOrigin);
+
+            if ($acceptingClients->isEmpty() && $hostedUrl === null) {
+                continue;
+            }
+
             $domains = $acceptingClients
                 ->flatMap(fn (ExternalFormIntakeClient $client): array => $client->domains)
                 ->unique()
@@ -93,6 +109,7 @@ final class FormsSurfaceReadService
                 'description' => $published->description,
                 'version' => $published->versionNumber,
                 'domains' => $domains,
+                'hosted_url' => $hostedUrl,
                 'outcome_keys' => $this->outcomeKeys($published),
                 'after_submission' => $this->automationWorkspace->readForForm(
                     formKey: $published->key,
@@ -111,10 +128,47 @@ final class FormsSurfaceReadService
         );
 
         return $this->result(
-            externalIntakeEnabled: true,
-            configurationValid: true,
+            externalIntakeEnabled: $externalIntakeEnabled,
+            configurationValid: $configurationValid,
             forms: $forms,
         );
+    }
+
+    private function hostedOrigin(): ?string
+    {
+        $origin = config('forms.public.url');
+        $route = Route::getRoutes()->getByName('forms.public.show');
+
+        if (! is_string($origin) || $origin === '' || $route === null
+            || ! in_array(parse_url($origin, PHP_URL_SCHEME), ['http', 'https'], true)
+            || parse_url($origin, PHP_URL_HOST) !== $route->getDomain()
+        ) {
+            return null;
+        }
+
+        return rtrim($origin, '/');
+    }
+
+    private function hostedUrl(PublishedForm $form, ?string $origin): ?string
+    {
+        if ($origin === null) {
+            return null;
+        }
+
+        // acceptingPublishedForm already validates the shared submission
+        // contract. The hosted runtime additionally requires a valid layout.
+        try {
+            $layout = $this->hostedLayouts->resolve($form);
+        } catch (DomainException) {
+            return null;
+        }
+
+        if (! $layout['enabled'] || ! HostedFormSlug::accepts($layout['slug'])) {
+            return null;
+        }
+
+        // Use the configured public scheme and port, not the CRM request's.
+        return $origin.route('forms.public.show', ['formSlug' => $layout['slug']], false);
     }
 
     private function acceptingPublishedForm(string $formKey): ?PublishedForm
@@ -193,7 +247,15 @@ final class FormsSurfaceReadService
             'configuration_valid' => $configurationValid,
             'form_count' => count($forms),
             'domain_count' => collect($forms)
-                ->flatMap(fn (array $form): array => $form['domains'])
+                ->flatMap(static function (array $form): array {
+                    $hostedHost = $form['hosted_url'] === null
+                        ? null
+                        : parse_url($form['hosted_url'], PHP_URL_HOST);
+
+                    return is_string($hostedHost)
+                        ? [...$form['domains'], $hostedHost]
+                        : $form['domains'];
+                })
                 ->unique()
                 ->count(),
             'forms' => $forms,

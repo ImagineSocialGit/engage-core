@@ -26,7 +26,7 @@
                         Forms currently accepting submissions
                     </h2>
                     <p class="mt-3 max-w-3xl text-sm leading-6 text-slate-600">
-                        Availability comes from the active external-intake contract. Successful-submission steps come from each form’s current published version.
+                        Availability comes from Core-hosted forms and active external-intake contracts. Successful-submission steps come from each form’s current published version.
                     </p>
                 </div>
 
@@ -43,25 +43,20 @@
             </div>
         </section>
 
-        @if(! ($overview['external_intake_enabled'] ?? false))
-            <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8" data-forms-state="disabled">
-                <h2 class="text-lg font-semibold text-slate-950">External form intake is disabled</h2>
-                <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                    No public form is currently accepting submissions through an external site.
-                </p>
-            </section>
-        @elseif(! ($overview['configuration_valid'] ?? false))
+        @if(! ($overview['configuration_valid'] ?? false))
             <section class="rounded-3xl border border-amber-200 bg-amber-50 p-6 shadow-sm sm:p-8" data-forms-state="configuration-invalid">
-                <h2 class="text-lg font-semibold text-amber-950">Forms availability cannot be confirmed</h2>
+                <h2 class="text-lg font-semibold text-amber-950">External form availability cannot be confirmed</h2>
                 <p class="mt-2 max-w-2xl text-sm leading-6 text-amber-800">
-                    The external-intake configuration is invalid. Run setup validation for the exact Forms finding.
+                    The external-intake configuration is invalid. Run setup validation for the exact Forms finding. Core-hosted forms are listed independently.
                 </p>
             </section>
-        @elseif($forms->isEmpty())
+        @endif
+
+        @if($forms->isEmpty())
             <section class="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8" data-forms-state="empty">
                 <h2 class="text-lg font-semibold text-slate-950">No form is accepting submissions</h2>
                 <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-                    A form appears here only when it is active, public, currently published, runtime-valid, and allowed for a configured intake client.
+                    A form appears here only when it is active, public, currently published, runtime-valid, and either hosted by Core or allowed for a configured intake client.
                 </p>
             </section>
         @else
@@ -89,9 +84,30 @@
                             </span>
                         </div>
 
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <a
+                                href="{{ route('crm.forms.submissions.index', ['formDefinition' => $form['key']]) }}"
+                                class="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                                data-form-submissions-link="{{ $form['key'] }}"
+                            >
+                                View submissions
+                            </a>
+                            @if(filled($form['hosted_url'] ?? null))
+                                <a
+                                    href="{{ $form['hosted_url'] }}"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition {{ module_tone('forms', 'badge') }} hover:brightness-95"
+                                    data-form-hosted-link="{{ $form['key'] }}"
+                                >
+                                    Open hosted form ↗
+                                </a>
+                            @endif
+                        </div>
+
                         <div class="mt-6 grid gap-5 md:grid-cols-2">
-                            <section aria-label="Available domains">
-                                <h3 class="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">Available on</h3>
+                            <section aria-label="External sites">
+                                <h3 class="text-xs font-bold uppercase tracking-[0.14em] text-slate-500">External sites</h3>
                                 <div class="mt-3 flex flex-wrap gap-2">
                                     @forelse($form['domains'] as $domain)
                                         <a
@@ -103,7 +119,7 @@
                                             {{ $domain }}
                                         </a>
                                     @empty
-                                        <span class="text-sm leading-6 text-slate-500">No public domain configured.</span>
+                                        <span class="text-sm leading-6 text-slate-500">No external site configured.</span>
                                     @endforelse
                                 </div>
                             </section>
@@ -185,16 +201,6 @@
                                 </p>
                             @endif
                         </section>
-
-                        <div class="mt-6 border-t border-slate-100 pt-5">
-                            <a
-                                href="{{ route('crm.forms.submissions.index', ['formDefinition' => $form['key']]) }}"
-                                class="inline-flex items-center rounded-xl px-4 py-2 text-sm font-semibold ring-1 transition {{ module_tone('forms', 'badge') }} hover:brightness-95"
-                                data-form-submissions-link="{{ $form['key'] }}"
-                            >
-                                View submissions
-                            </a>
-                        </div>
                     </article>
                 @endforeach
             </section>
