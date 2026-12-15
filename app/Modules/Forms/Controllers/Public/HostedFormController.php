@@ -12,6 +12,7 @@ use App\Modules\Forms\Exceptions\FormSubmissionValidationException;
 use App\Modules\Forms\Services\HostedFormContextService;
 use App\Modules\Forms\Services\HostedFormPresenter;
 use App\Modules\Forms\Services\HostedFormRuntimeValidator;
+use App\Modules\Forms\Services\HostedFormSlug;
 use App\Modules\Forms\Services\PublishedFormResolver;
 use App\Support\HumanVerification\HumanVerificationManager;
 use DomainException;
@@ -183,7 +184,7 @@ final class HostedFormController
     {
         $formSlug = strtolower(trim($formSlug));
 
-        if (preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', $formSlug) !== 1) {
+        if (! HostedFormSlug::accepts($formSlug)) {
             abort(404);
         }
 

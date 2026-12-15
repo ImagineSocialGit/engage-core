@@ -1261,3 +1261,7 @@ Preset sync validates the config contract and normalized schema before writing F
 Runtime readiness is intentionally DB-owned. An active form must point to one non-archived published current version with a valid supported schema. Setup validation reports missing/unpublished/invalid current snapshots rather than allowing a runtime consumer to select some other historical version.
 
 `FormSubmissionValidator` is the Forms-owned submission validator. It validates each response against the exact resolved FormVersion and does not reinterpret setup/config validation as proof that submitted values are valid.
+
+### Hosted Forms route ownership
+
+Hosted Forms use the configured public origin and a single-segment slug derived from the form key. Platform-owned paths (`up`, `login`, `logout`, `staging-login`, and `staging-logout`) are reserved on that origin, for both GET and POST matching. An enabled hosted form with a reserved slug is invalid and is reported by the existing Forms setup validation; non-hosted forms are unaffected. This preserves the platform health route and staging browser access without exempting any real form from staging authentication or public submission verification.

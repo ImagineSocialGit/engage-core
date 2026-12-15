@@ -58,6 +58,12 @@ final class HostedFormLayoutResolver
             throw $this->invalid($form, 'settings.public.hosted.enabled must be a boolean.');
         }
 
+        $slug = Str::of($form->key)->replace('_', '-')->toString();
+
+        if ($enabled && HostedFormSlug::isReserved($slug)) {
+            throw $this->invalid($form, "Hosted form slug [{$slug}] is reserved for a platform route.");
+        }
+
         $blocks = $this->blocks($form);
         $blockKeys = array_fill_keys(array_map(
             static fn (array $block): string => (string) $block['key'],
@@ -67,7 +73,7 @@ final class HostedFormLayoutResolver
 
         return [
             'enabled' => $enabled,
-            'slug' => Str::of($form->key)->replace('_', '-')->toString(),
+            'slug' => $slug,
             'heading' => $this->stringSetting(
                 $form,
                 $hostedSettings['heading'] ?? $form->name,

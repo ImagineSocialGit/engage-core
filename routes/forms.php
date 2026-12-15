@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Forms\Controllers\Public\HostedFormController;
+use App\Modules\Forms\Services\HostedFormSlug;
 use Illuminate\Support\Facades\Route;
 
 $submissionLimit = max(
@@ -10,11 +11,11 @@ $submissionLimit = max(
 
 Route::middleware('module:forms')->group(function () use ($submissionLimit): void {
     Route::get('/{formSlug}', [HostedFormController::class, 'show'])
-        ->where('formSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+        ->where('formSlug', HostedFormSlug::routePattern())
         ->name('forms.public.show');
 
     Route::post('/{formSlug}', [HostedFormController::class, 'store'])
-        ->where('formSlug', '[a-z0-9]+(?:-[a-z0-9]+)*')
+        ->where('formSlug', HostedFormSlug::routePattern())
         ->middleware([
             "throttle:{$submissionLimit},1",
             'public-human:forms',
